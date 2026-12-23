@@ -9,6 +9,10 @@ service cloud.firestore {
   match /databases/{db}/documents {
     function signedIn() { return request.auth != null; }
     function owner() { return signedIn() &amp;&amp; request.auth.token.email == 'hello.nivara@gmail.com' &amp;&amp; request.auth.token.email_verified == true; }
+    function hasRole() { return signedIn() &amp;&amp; exists(/databases/$(db)/documents/roles/$(request.auth.uid)); }
+    function me() { return hasRole() ? get(/databases/$(db)/documents/roles/$(request.auth.uid)).data : {}; }
+    // Team members must be approved by the founder and signed in with Google.
+    function team() { return signedIn() &amp;&amp; request.auth.token.firebase.sign_in_provider == 'google.com' &amp;&amp; me().get('role', '') == 'team'; }
     function mine() { return signedIn() &amp;&amp; resource.data.uid == request.auth.uid; }
     function text(v, max) { return v is string &amp;&amp; v.size() &lt;= max; }
     function n() { return request.resource.data; }
@@ -18,19 +22,49 @@ service cloud.firestore {
     match /{col}/{id} {
       allow read: if col in ['settings','classes','episodes','casting','library','alerts'];
       allow write: if col in ['settings','classes','episodes','casting','library','alerts'] &amp;&amp; owner();
+      // Team: list classes and events, and tell students. Never prices on a live listing, seats, or where money goes.
+      allow create: if team() &amp;&amp; ((col == 'classes' &amp;&amp; n().get('payLink', '') == '' &amp;&amp; n().seatsTaken == 0) || col == 'alerts');
+      allow update: if team() &amp;&amp; col == 'classes' &amp;&amp; !changed().hasAny(['plans','payLink','seatsTaken','packFor']);
+    }
+
+    // Written only by the founder's app: role, tick, level, discount and early access.
+    match /roles/{uid} {
+      allow read: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid);
+      allow write: if owner();
+    }
+    match /requests/{uid} {
+      allow read, delete: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid);
+      allow create, update: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid &amp;&amp; n().uid == uid &amp;&amp; n().status == 'waiting'
+        &amp;&amp; n().keys().hasOnly(['uid','want','since','name','phone','email','code','status','at'])
+        &amp;&amp; n().want in ['ambassador','team','member'] &amp;&amp; text(n().since, 7) &amp;&amp; text(n().name, 80) &amp;&amp; text(n().phone, 20)
+        &amp;&amp; n().email in ['', request.auth.token.get('email', '')] &amp;&amp; text(n().code, 8) &amp;&amp; n().at is number);
+    }
+    // Attendance only: no money, phone numbers or photos, so the team can use it safely.
+    match /register/{id} {
+      allow read: if owner() || team() || mine();
+      allow create, delete: if owner();
+      allow update: if owner()
+        || (team() &amp;&amp; resource.data.status == 'confirmed' &amp;&amp; changed().hasOnly(['att','by']) &amp;&amp; n().by == request.auth.uid)
+        || (mine() &amp;&amp; resource.data.status == 'confirmed' &amp;&amp; n().status == 'moved' &amp;&amp; changed().hasOnly(['status']));
     }
 
     match /bookings/{id} {
       function k() { return get(/databases/$(db)/documents/classes/$(n().classId)).data; }
+      function opens() { return k().get('opensAt', null) == null ? 0 : k().opensAt; }
       function plan() { return k().plans[n().plan]; }
       allow read: if owner() || mine();
       allow create: if owner() || (signedIn()
-        &amp;&amp; n().keys().hasOnly(['uid','classId','classTitle','when','plan','planLabel','series','ws','sessions','fee','credit','name','phone','code','status','ref','at'])
+        &amp;&amp; n().keys().hasOnly(['uid','classId','classTitle','when','plan','planLabel','series','ws','sessions','fee','base','off','refby','credit','name','phone','code','status','ref','at'])
         &amp;&amp; n().uid == request.auth.uid &amp;&amp; n().status == 'pending' &amp;&amp; n().ref == ''
         &amp;&amp; text(n().name, 80) &amp;&amp; text(n().phone, 20) &amp;&amp; text(n().code, 12) &amp;&amp; n().at is number
         &amp;&amp; k().status == 'open' &amp;&amp; n().classTitle == k().title &amp;&amp; n().when == k().when
         &amp;&amp; n().series == k().get('packFor', '')
-        &amp;&amp; n().fee == plan().fee &amp;&amp; n().ws == plan().ws &amp;&amp; n().sessions == plan().sessions &amp;&amp; n().planLabel == plan().label
+        &amp;&amp; n().base == plan().fee &amp;&amp; n().off is int &amp;&amp; n().off >= 0
+        &amp;&amp; (n().off == 0 || (plan().ws == 1 &amp;&amp; n().off &lt;= me().get('off', 0)))
+        &amp;&amp; n().fee == int((n().base * (100 - n().off) + 50) / 100) &amp;&amp; text(n().refby, 12)
+        &amp;&amp; request.time.toMillis() >= opens() - me().get('early', 0) * 3600000
+        &amp;&amp; (k().get('only', '') != 'ambassador' || me().get('club', false) == true)
+        &amp;&amp; n().ws == plan().ws &amp;&amp; n().sessions == plan().sessions &amp;&amp; n().planLabel == plan().label
         &amp;&amp; n().credit is int &amp;&amp; n().credit >= 0 &amp;&amp; n().credit &lt;= n().fee
         &amp;&amp; (k().seats == null || k().seatsTaken &lt; k().seats));
       // Students may report a payment, cancel an unpaid booking, or leave a pack.
