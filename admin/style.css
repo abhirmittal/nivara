@@ -65,3 +65,8 @@ details:not(.install){margin:12px 0}summary{min-height:44px;align-content:center
 :focus-visible{outline:3px solid #fff;outline-offset:2px}
 @media(min-width:700px){.shots{grid-template-columns:repeat(3,1fr)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}#curtain{display:none}}
+
+.bill-img{width:100%;height:auto;max-height:70vh;object-fit:contain;object-position:left;margin:16px 0}input[type=file]{padding:11px}
+body>header .tag{margin-right:auto;margin-left:14px;padding:2px 12px;background:var(--gold);color:var(--dk);font-weight:700}
+#tabs a{position:relative}#tabs [data-n]::after{content:attr(data-n);position:absolute;top:5px;left:calc(50% + 7px);min-width:21px;padding:0 6px;border-radius:11px;background:var(--gold);color:var(--dk);font-weight:700;font-size:13px;line-height:21px;text-align:center}
+.call .btn{min-height:46px}
