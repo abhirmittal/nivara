@@ -92,7 +92,7 @@ service cloud.firestore {
       allow read, delete: if owner() || mine();
       allow create, update: if owner() || (signedIn() &amp;&amp; n().uid == request.auth.uid
         &amp;&amp; n().keys().hasOnly(['uid','slot','data'])
-        &amp;&amp; n().slot in ['head','full','neutral','left','right','mid','char','stage1','stage2','smile']
+        &amp;&amp; n().slot in ['head','full','neutral','left','right','mid','char','smile','tql','tqr','stage1','stage2']
         &amp;&amp; id == request.auth.uid + '_' + n().slot
         &amp;&amp; n().data is string &amp;&amp; n().data.size() &lt; 700000 &amp;&amp; n().data[0:23] == 'data:image/jpeg;base64,');
     }
