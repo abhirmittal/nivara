@@ -1,0 +1,152 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nivara app setup</title>
+<style>@font-face{font-family:Rozha;src:url(../app/rozha.woff2)}@font-face{font-family:Mukta;src:url(../app/mukta-400.woff2)}@font-face{font-family:Mukta;font-weight:700;src:url(../app/mukta-700.woff2)}*{box-sizing:border-box}body{margin:0 auto;max-width:680px;padding:28px 20px 80px;background:#120507;color:#f8e9d0;font:17.5px/1.55 Mukta,sans-serif}h1,h2{font-family:Rozha,serif;font-weight:400;line-height:1.1}h1{font-size:40px;margin:0}h2{font-size:26px;margin:40px 0 8px}a{color:#e9b254}li{margin:8px 0}b{color:#fff}button{min-height:52px;width:100%;border:0;border-radius:3px;background:#e9b254;color:#1d0a06;font:700 18px Mukta,sans-serif}a.b{display:grid;place-items:center;min-height:52px;border-radius:3px;border:2px solid #e9b254;color:#f8e9d0;font-weight:700;text-decoration:none;margin:12px 0}textarea{width:100%;height:150px;margin-top:12px;background:#210a0d;color:#d9bfa4;border:1px solid #6b3a2c;padding:12px;font:13px/1.4 monospace}code{background:#210a0d;padding:2px 7px;overflow-wrap:anywhere}</style></head><body>
+<h1>Switch on real logins</h1><p>Do this once. It is free and needs no card. On a phone, open your browser menu and choose <b>Desktop site</b> first. Each button opens the right page.</p>
+<h2>1. Create the project</h2><p>Sign in as <b>hello.nivara@gmail.com</b>. Name the project <b>Nivara</b>. Analytics can stay off. If it offers a paid “Blaze” plan, skip it and stay on Spark.</p><a class="b" href="https://console.firebase.google.com/" target="_blank" rel="noopener">Open Firebase</a>
+<h2>2. Switch on Google and mobile sign-in</h2><p>Tap Get started. Then enable <b>Google</b>, and enable <b>Email/Password</b> (this one also runs the mobile number login).</p><a class="b" href="https://console.firebase.google.com/project/_/authentication/providers" target="_blank" rel="noopener">Open sign-in methods</a>
+<p>Then under Authorized domains, add <code>abhirmittal.github.io</code></p><a class="b" href="https://console.firebase.google.com/project/_/authentication/settings" target="_blank" rel="noopener">Open authorized domains</a>
+<h2>3. Create the database</h2><p>Choose <b>production mode</b> and the Mumbai location, <code>asia-south1</code>. The location can’t be changed later.</p><a class="b" href="https://console.firebase.google.com/project/_/firestore" target="_blank" rel="noopener">Open the database</a>
+<h2>4. Paste the safety rules</h2><p>Copy these, replace everything on the Rules page, then tap Publish.</p><button id="c">Copy the rules</button><textarea id="r" readonly aria-label="Database rules">rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function owner() { return signedIn() &amp;&amp; request.auth.token.email == 'hello.nivara@gmail.com' &amp;&amp; request.auth.token.email_verified == true; }
+    function hasRole() { return signedIn() &amp;&amp; exists(/databases/$(db)/documents/roles/$(request.auth.uid)); }
+    function me() { return hasRole() ? get(/databases/$(db)/documents/roles/$(request.auth.uid)).data : {}; }
+    // Team members must be approved by the founder and signed in with Google.
+    function team() { return signedIn() &amp;&amp; request.auth.token.firebase.sign_in_provider == 'google.com' &amp;&amp; me().get('role', '') == 'team'; }
+    function mine() { return signedIn() &amp;&amp; resource.data.uid == request.auth.uid; }
+    function text(v, max) { return v is string &amp;&amp; v.size() &lt;= max; }
+    function n() { return request.resource.data; }
+    function changed() { return n().diff(resource.data).affectedKeys(); }
+
+    // Public content: anyone reads, only Nivara writes.
+    match /{col}/{id} {
+      allow read: if col in ['settings','classes','episodes','casting','library','alerts'];
+      allow write: if col in ['settings','classes','episodes','casting','library','alerts'] &amp;&amp; owner();
+      // Team: list classes and events, and tell students. Never prices on a live listing, seats, or where money goes.
+      allow create: if team() &amp;&amp; ((col == 'classes' &amp;&amp; n().get('payLink', '') == '' &amp;&amp; n().get('alsoAt', '') == '' &amp;&amp; n().seatsTaken == 0) || col == 'alerts');
+      allow update: if team() &amp;&amp; col == 'classes' &amp;&amp; !changed().hasAny(['plans','payLink','alsoAt','seatsTaken','packFor']);
+    }
+
+    // Photos from past classes and shows: anyone looks, the founder and team add or remove.
+    match /memories/{id} {
+      allow read: if true;
+      allow delete: if owner() || team();
+      allow create: if (owner() || team()) &amp;&amp; n().keys().hasOnly(['cid','data','at']) &amp;&amp; n().at is number
+        &amp;&amp; text(n().data, 950000) &amp;&amp; n().data.matches('data:image/jpeg;base64,.*') &amp;&amp; exists(/databases/$(db)/documents/classes/$(n().cid));
+    }
+
+    // Written only by the founder's app: role, tick, level, discount and early access.
+    match /roles/{uid} {
+      allow read: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid);
+      allow write: if owner();
+    }
+    match /requests/{uid} {
+      allow read, delete: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid);
+      allow create, update: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid &amp;&amp; n().uid == uid &amp;&amp; n().status == 'waiting'
+        &amp;&amp; n().keys().hasOnly(['uid','want','since','name','phone','email','code','status','at'])
+        &amp;&amp; n().want in ['ambassador','team','member'] &amp;&amp; text(n().since, 7) &amp;&amp; text(n().name, 80) &amp;&amp; text(n().phone, 20)
+        &amp;&amp; n().email in ['', request.auth.token.get('email', '')] &amp;&amp; text(n().code, 8) &amp;&amp; n().at is number);
+    }
+    // Attendance only: no money, phone numbers or photos, so the team can use it safely.
+    match /register/{id} {
+      allow read: if owner() || team() || mine();
+      allow create, delete: if owner();
+      allow update: if owner()
+        || (team() &amp;&amp; resource.data.status == 'confirmed' &amp;&amp; changed().hasOnly(['att','by']) &amp;&amp; n().by == request.auth.uid)
+        || (mine() &amp;&amp; resource.data.status == 'confirmed' &amp;&amp; n().status == 'moved' &amp;&amp; changed().hasOnly(['status']));
+    }
+
+    match /bookings/{id} {
+      function k() { return get(/databases/$(db)/documents/classes/$(n().classId)).data; }
+      function opens() { return k().get('opensAt', null) == null ? 0 : k().opensAt; }
+      function plan() { return k().plans[n().plan]; }
+      allow read: if owner() || mine();
+      allow create: if owner() || (signedIn()
+        &amp;&amp; n().keys().hasOnly(['uid','classId','classTitle','when','plan','planLabel','series','ws','sessions','fee','base','off','refby','credit','name','phone','code','status','ref','at'])
+        &amp;&amp; n().uid == request.auth.uid &amp;&amp; n().status == 'pending' &amp;&amp; n().ref == ''
+        &amp;&amp; text(n().name, 80) &amp;&amp; text(n().phone, 20) &amp;&amp; text(n().code, 12) &amp;&amp; n().at is number
+        &amp;&amp; k().status == 'open' &amp;&amp; n().classTitle == k().title &amp;&amp; n().when == k().when
+        &amp;&amp; n().series == k().get('packFor', '')
+        &amp;&amp; n().base == plan().fee &amp;&amp; n().off is int &amp;&amp; n().off >= 0
+        &amp;&amp; (n().off == 0 || (plan().ws == 1 &amp;&amp; n().off &lt;= me().get('off', 0)))
+        &amp;&amp; n().fee == int((n().base * (100 - n().off) + 50) / 100) &amp;&amp; text(n().refby, 12)
+        &amp;&amp; request.time.toMillis() >= opens() - me().get('early', 0) * 3600000
+        &amp;&amp; (k().get('only', '') != 'ambassador' || me().get('club', false) == true)
+        &amp;&amp; n().ws == plan().ws &amp;&amp; n().sessions == plan().sessions &amp;&amp; n().planLabel == plan().label
+        &amp;&amp; n().credit is int &amp;&amp; n().credit >= 0 &amp;&amp; n().credit &lt;= n().fee
+        &amp;&amp; (k().seats == null || k().seatsTaken &lt; k().seats));
+      // Students may report a payment, cancel an unpaid booking, or leave a pack.
+      // Attendance and money are only ever written by Nivara.
+      allow update: if owner() || (mine() &amp;&amp; (
+        (resource.data.status in ['pending','claimed'] &amp;&amp; n().status in ['claimed','cancelled']
+          &amp;&amp; changed().hasOnly(['status','ref']) &amp;&amp; text(n().ref, 60))
+        || (resource.data.status == 'confirmed' &amp;&amp; n().status == 'moved' &amp;&amp; changed().hasOnly(['status']))));
+      allow delete: if owner();
+    }
+
+    match /profiles/{uid} {
+      allow read, delete: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid);
+      allow create, update: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid
+        &amp;&amp; n().keys().size() &lt; 40 &amp;&amp; n().get('links', []).size() &lt;= 40);
+    }
+    // Star ratings for an actor's videos. Only the founder gives them.
+    match /reviews/{uid} {
+      allow read: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid);
+      allow write: if owner();
+      allow delete: if signedIn() &amp;&amp; request.auth.uid == uid &amp;&amp; !exists(/databases/$(db)/documents/profiles/$(uid));
+    }
+    match /photos/{id} {
+      allow read, delete: if owner() || mine();
+      allow create, update: if owner() || (signedIn() &amp;&amp; n().uid == request.auth.uid
+        &amp;&amp; n().keys().hasOnly(['uid','slot','data'])
+        &amp;&amp; n().slot in ['head','full','neutral','left','right','mid','char','smile','tql','tqr','stage1','stage2','x1','x2','x3','x4','x5','x6','x7','x8','x9','x10','x11','x12']
+        &amp;&amp; id == request.auth.uid + '_' + n().slot
+        &amp;&amp; n().data is string &amp;&amp; n().data.size() &lt; 700000 &amp;&amp; n().data[0:23] == 'data:image/jpeg;base64,');
+    }
+
+    // Links an actor chose to make public. Adults only; Nivara can take one down.
+    function adult() {
+      let d = get(/databases/$(db)/documents/profiles/$(request.auth.uid)).data.dob;
+      let y = request.time.year() - int(d[0:4]);
+      return y > 18 || (y == 18 &amp;&amp; request.time.month() * 100 + request.time.day() >= int(d[5:7]) * 100 + int(d[8:10]));
+    }
+    match /public/{slug} {
+      allow get: if true;
+      allow list: if owner();
+      allow create: if owner() || (signedIn() &amp;&amp; n().uid == request.auth.uid &amp;&amp; shape() &amp;&amp; adult());
+      allow update: if owner() || (mine() &amp;&amp; resource.data.get('blocked', false) == false &amp;&amp; n().uid == request.auth.uid &amp;&amp; shape() &amp;&amp; adult());
+      allow delete: if owner() || (mine() &amp;&amp; resource.data.get('blocked', false) == false);
+      function shape() {
+        return slug.matches('[a-z0-9]+(-[a-z0-9]+)*') &amp;&amp; slug.size() &lt;= 40 &amp;&amp; !(slug in ['app','admin','setup','p','nivara','img','guide'])
+          &amp;&amp; n().keys().hasOnly(['uid','name','card','folio','facts','links','slots','contact','phone','mail','at'])
+          &amp;&amp; text(n().name, 80) &amp;&amp; n().links.size() &lt;= 40 &amp;&amp; n().slots.size() &lt;= 24 &amp;&amp; text(n().facts.get('closer', ''), 1500) &amp;&amp; text(n().phone, 20) &amp;&amp; text(n().mail, 80);
+      }
+    }
+    match /pubphotos/{id} {
+      allow get: if true;
+      allow create, update: if owner() || (signedIn() &amp;&amp; n().uid == request.auth.uid &amp;&amp; (resource == null || mine())
+        &amp;&amp; n().keys().hasOnly(['uid','slug','slot','data']) &amp;&amp; id == n().slug + '_' + n().slot
+        &amp;&amp; get(/databases/$(db)/documents/public/$(n().slug)).data.uid == request.auth.uid
+        &amp;&amp; get(/databases/$(db)/documents/public/$(n().slug)).data.get('blocked', false) == false
+        &amp;&amp; n().data is string &amp;&amp; n().data.size() &lt; 700000 &amp;&amp; n().data[0:23] == 'data:image/jpeg;base64,');
+      allow delete: if owner() || resource == null || mine();
+    }
+
+    match /applications/{id} {
+      allow read: if owner() || mine();
+      allow create: if signedIn()
+        &amp;&amp; n().keys().hasOnly(['uid','callId','callTitle','name','phone','age','guardian','height','city','experience','link','status','at'])
+        &amp;&amp; n().uid == request.auth.uid &amp;&amp; n().status == 'sent'
+        &amp;&amp; text(n().name, 80) &amp;&amp; text(n().phone, 20) &amp;&amp; text(n().experience, 1500) &amp;&amp; text(n().link, 300) &amp;&amp; text(n().guardian, 120)
+        &amp;&amp; n().age is number &amp;&amp; (n().age >= 18 || n().guardian.size() > 5)
+        &amp;&amp; get(/databases/$(db)/documents/casting/$(n().callId)).data.status == 'open';
+      allow update: if owner();
+      allow delete: if owner() || mine();
+    }
+  }
+}
+</textarea><p><a class="b" href="https://console.firebase.google.com/project/_/firestore/rules" target="_blank" rel="noopener">Open the Rules page</a></p>
+<h2>5. Send me the connection block</h2><p>Scroll to Your apps, tap the web icon <b>&lt;/&gt;</b>, name it Nivara and register. Skip Hosting. Copy the <code>firebaseConfig</code> block and paste it in our chat. It is safe to share. Never send a password or a “service account” file.</p><a class="b" href="https://console.firebase.google.com/project/_/settings/general" target="_blank" rel="noopener">Open project settings</a>
+<h2>Stuck?</h2><p>Send a screenshot in our chat and say which step you are on.</p>
+<script>document.getElementById('c').onclick=async e=>{const r=document.getElementById('r');try{await navigator.clipboard.writeText(r.value)}catch{r.select();document.execCommand('copy')}e.target.textContent='Copied'}</script></body></html>
