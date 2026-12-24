@@ -23,3 +23,5 @@ dialog{border:0;padding:0;background:none;max-width:100vw;max-height:100vh;margi
 @media(max-width:800px){.open{grid-template-columns:minmax(0,1fr);gap:20px}.lead{margin:0 -22px;width:calc(100% + 44px)}.line{margin:10px 0 18px}.vit{gap:8px;margin-bottom:8px}.vit>div{padding:9px 11px 11px}.roll,.roll>div+div{margin-top:8px}.roll>div{gap:8px}.band{grid-template-columns:minmax(0,1fr);gap:18px}
 .row.many,.stage .row.many{display:flex;flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;margin:0 -22px;padding:0 22px 6px;gap:14px;scrollbar-width:none}.row.many .v{flex:0 0 min(80vw,430px);max-width:none;scroll-snap-align:center}.row.many .v[style*=".5625"]{flex-basis:min(56vw,300px)}.stage .row.many .v{flex-basis:min(82vw,430px)}.small .row.many .v{flex-basis:min(62vw,300px)}.row:not(.many) .v{flex:1 1 100%;max-width:none}.row.many .flat{align-self:stretch}
 .close{grid-template-columns:minmax(0,1fr);gap:24px}.close button{aspect-ratio:5/4}.end .in{display:block}.end h2{margin-bottom:20px}}
+
+.by{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.by img{height:40px;width:auto;display:block}
