@@ -92,7 +92,7 @@ service cloud.firestore {
       allow read, delete: if owner() || mine();
       allow create, update: if owner() || (signedIn() &amp;&amp; n().uid == request.auth.uid
         &amp;&amp; n().keys().hasOnly(['uid','slot','data'])
-        &amp;&amp; n().slot in ['head','full','neutral','left','right','mid','char','smile','tql','tqr','stage1','stage2']
+        &amp;&amp; n().slot in ['head','full','neutral','left','right','mid','char','smile','tql','tqr','stage1','stage2','x1','x2','x3','x4','x5','x6','x7','x8','x9','x10','x11','x12']
         &amp;&amp; id == request.auth.uid + '_' + n().slot
         &amp;&amp; n().data is string &amp;&amp; n().data.size() &lt; 700000 &amp;&amp; n().data[0:23] == 'data:image/jpeg;base64,');
     }
@@ -112,7 +112,7 @@ service cloud.firestore {
       function shape() {
         return slug.matches('[a-z0-9]+(-[a-z0-9]+)*') &amp;&amp; slug.size() &lt;= 40 &amp;&amp; !(slug in ['app','admin','setup','p','nivara','img','guide'])
           &amp;&amp; n().keys().hasOnly(['uid','name','card','folio','facts','links','slots','contact','phone','mail','at'])
-          &amp;&amp; text(n().name, 80) &amp;&amp; n().links.size() &lt;= 40 &amp;&amp; n().slots.size() &lt;= 12 &amp;&amp; text(n().phone, 20) &amp;&amp; text(n().mail, 80);
+          &amp;&amp; text(n().name, 80) &amp;&amp; n().links.size() &lt;= 40 &amp;&amp; n().slots.size() &lt;= 24 &amp;&amp; text(n().facts.get('closer', ''), 1500) &amp;&amp; text(n().phone, 20) &amp;&amp; text(n().mail, 80);
       }
     }
     match /pubphotos/{id} {
