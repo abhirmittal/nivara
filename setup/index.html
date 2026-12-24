@@ -28,6 +28,14 @@ service cloud.firestore {
       allow update: if team() &amp;&amp; col == 'classes' &amp;&amp; !changed().hasAny(['plans','payLink','alsoAt','seatsTaken','packFor']);
     }
 
+    // Photos from past classes and shows: anyone looks, the founder and team add or remove.
+    match /memories/{id} {
+      allow read: if true;
+      allow delete: if owner() || team();
+      allow create: if (owner() || team()) &amp;&amp; n().keys().hasOnly(['cid','data','at']) &amp;&amp; n().at is number
+        &amp;&amp; text(n().data, 950000) &amp;&amp; n().data.matches('data:image/jpeg;base64,.*') &amp;&amp; exists(/databases/$(db)/documents/classes/$(n().cid));
+    }
+
     // Written only by the founder's app: role, tick, level, discount and early access.
     match /roles/{uid} {
       allow read: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid);
