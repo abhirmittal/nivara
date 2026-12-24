@@ -91,6 +91,34 @@ service cloud.firestore {
         &amp;&amp; n().data is string &amp;&amp; n().data.size() &lt; 700000 &amp;&amp; n().data[0:23] == 'data:image/jpeg;base64,');
     }
 
+    // Links an actor chose to make public. Adults only; Nivara can take one down.
+    function adult() {
+      let d = get(/databases/$(db)/documents/profiles/$(request.auth.uid)).data.dob;
+      let y = request.time.year() - int(d[0:4]);
+      return y > 18 || (y == 18 &amp;&amp; request.time.month() * 100 + request.time.day() >= int(d[5:7]) * 100 + int(d[8:10]));
+    }
+    match /public/{slug} {
+      allow get: if true;
+      allow list: if owner();
+      allow create: if owner() || (signedIn() &amp;&amp; n().uid == request.auth.uid &amp;&amp; shape() &amp;&amp; adult());
+      allow update: if owner() || (mine() &amp;&amp; resource.data.get('blocked', false) == false &amp;&amp; n().uid == request.auth.uid &amp;&amp; shape() &amp;&amp; adult());
+      allow delete: if owner() || (mine() &amp;&amp; resource.data.get('blocked', false) == false);
+      function shape() {
+        return slug.matches('[a-z0-9]+(-[a-z0-9]+)*') &amp;&amp; slug.size() &lt;= 40 &amp;&amp; !(slug in ['app','admin','setup','p','nivara','img'])
+          &amp;&amp; n().keys().hasOnly(['uid','name','card','folio','facts','links','slots','contact','phone','mail','at'])
+          &amp;&amp; text(n().name, 80) &amp;&amp; n().links.size() &lt;= 40 &amp;&amp; n().slots.size() &lt;= 12 &amp;&amp; text(n().phone, 20) &amp;&amp; text(n().mail, 80);
+      }
+    }
+    match /pubphotos/{id} {
+      allow get: if true;
+      allow create, update: if owner() || (signedIn() &amp;&amp; n().uid == request.auth.uid &amp;&amp; (resource == null || mine())
+        &amp;&amp; n().keys().hasOnly(['uid','slug','slot','data']) &amp;&amp; id == n().slug + '_' + n().slot
+        &amp;&amp; get(/databases/$(db)/documents/public/$(n().slug)).data.uid == request.auth.uid
+        &amp;&amp; get(/databases/$(db)/documents/public/$(n().slug)).data.get('blocked', false) == false
+        &amp;&amp; n().data is string &amp;&amp; n().data.size() &lt; 700000 &amp;&amp; n().data[0:23] == 'data:image/jpeg;base64,');
+      allow delete: if owner() || resource == null || mine();
+    }
+
     match /applications/{id} {
       allow read: if owner() || mine();
       allow create: if signedIn()
