@@ -24,8 +24,8 @@ service cloud.firestore {
       allow read: if col in ['settings','classes','episodes','casting','library','alerts'];
       allow write: if col in ['settings','classes','episodes','casting','library','alerts'] &amp;&amp; owner();
       // Team: list classes and events, and tell students. Never prices on a live listing, seats, or where money goes.
-      allow create: if team() &amp;&amp; ((col == 'classes' &amp;&amp; n().get('payLink', '') == '' &amp;&amp; n().seatsTaken == 0) || col == 'alerts');
-      allow update: if team() &amp;&amp; col == 'classes' &amp;&amp; !changed().hasAny(['plans','payLink','seatsTaken','packFor']);
+      allow create: if team() &amp;&amp; ((col == 'classes' &amp;&amp; n().get('payLink', '') == '' &amp;&amp; n().get('alsoAt', '') == '' &amp;&amp; n().seatsTaken == 0) || col == 'alerts');
+      allow update: if team() &amp;&amp; col == 'classes' &amp;&amp; !changed().hasAny(['plans','payLink','alsoAt','seatsTaken','packFor']);
     }
 
     // Written only by the founder's app: role, tick, level, discount and early access.
