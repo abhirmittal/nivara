@@ -31,12 +31,22 @@ service cloud.firestore {
     // Casting calls that agencies post through a link the founder made. No sign-in, but the link must be on.
     // The contact and the link code live in callinfo, which only the founder can read.
     function brief(id) { return getAfter(/databases/$(db)/documents/callinfo/$(id)).data; }
-    function shapely() {
-      return n().at is number &amp;&amp; n().status in ['open','closed','review']
-        &amp;&amp; n().keys().hasOnly(['kind','genre','gender','ageMin','ageMax','city','role','count','size','exp','about','langs','skills','refs','hMin','hMax','build','hair','look','refLink','dates','pay','until','stay','usage','care','send','script','synopsis','status','at','rev','poster'])
-        &amp;&amp; text(n().get('poster', ''), 12) &amp;&amp; text(n().kind, 40) &amp;&amp; text(n().genre, 60) &amp;&amp; text(n().city, 80) &amp;&amp; text(n().role, 80) &amp;&amp; text(n().about, 1800) &amp;&amp; text(n().synopsis, 900) &amp;&amp; text(n().look, 700) &amp;&amp; text(n().care, 600) &amp;&amp; text(n().send, 700)
-        &amp;&amp; text(n().pay, 120) &amp;&amp; text(n().refLink, 300) &amp;&amp; text(n().script, 300) &amp;&amp; text(n().until, 10) &amp;&amp; text(n().usage, 160)
-        &amp;&amp; n().refs is list &amp;&amp; n().refs.size() &lt;= 3 &amp;&amp; n().refs.join('').size() &lt; 800000;
+    // One call can look for up to eight characters: the first on the call itself, the others in "more".
+    // Kept short on purpose: Firestore stops at 1000 steps for one save, and eight characters must fit in that.
+    function figure(m, i) {
+      return m.size() &lt;= i || (m[i].keys().hasOnly(['role','gender','ageMin','ageMax','count','size','about','langs','skills','exp','hMin','hMax','build','hair','look','refLink','refs'])
+        &amp;&amp; (m[i].role + m[i].about + m[i].look + m[i].refLink).size() &lt;= 2880 &amp;&amp; m[i].refs.size() &lt;= 3);
+    }
+    function figures(m) { return m is list &amp;&amp; m.size() &lt;= 7 &amp;&amp; figure(m, 0) &amp;&amp; figure(m, 1) &amp;&amp; figure(m, 2) &amp;&amp; figure(m, 3) &amp;&amp; figure(m, 4) &amp;&amp; figure(m, 5) &amp;&amp; figure(m, 6); }
+    // Adding texts together before measuring them also checks that each one is a text.
+    function shapely() { return shape(request.resource.data); }
+    function shape(d) {
+      return d.at is number &amp;&amp; d.status in ['open','closed','review']
+        &amp;&amp; d.keys().hasOnly(['kind','genre','gender','ageMin','ageMax','city','role','count','size','exp','about','langs','skills','refs','hMin','hMax','build','hair','look','refLink','dates','pay','until','stay','usage','care','send','script','synopsis','status','at','rev','poster','datesT','cityT','more'])
+        &amp;&amp; (d.kind + d.genre + d.city + d.role + d.get('poster', '')).size() &lt;= 272 &amp;&amp; (d.pay + d.refLink + d.script + d.until + d.usage).size() &lt;= 890
+        &amp;&amp; d.about.size() &lt;= 1800 &amp;&amp; (d.synopsis + d.look + d.care + d.send).size() &lt;= 2900
+        &amp;&amp; d.get('datesT', '') in ['', 'Fixed', 'Tentative', 'Later'] &amp;&amp; d.get('cityT', '') in ['', 'Fixed', 'Tentative', 'Later']
+        &amp;&amp; d.refs.size() &lt;= 3 &amp;&amp; d.refs.join('').size() &lt; 800000 &amp;&amp; figures(d.get('more', []));
     }
     function allowed(via) { return via == 'app' &amp;&amp; get(/databases/$(db)/documents/casters/app).data.get('auto', false) == false ? signedIn() &amp;&amp; n().status == 'review' : n().status == 'open' &amp;&amp; (via != 'app' || signedIn()); }
     match /casting/{id} {
@@ -172,8 +182,8 @@ service cloud.firestore {
     match /applications/{id} {
       allow read: if owner() || mine();
       allow create: if signedIn()
-        &amp;&amp; n().keys().hasOnly(['uid','callId','callTitle','name','phone','age','guardian','height','city','experience','link','status','at'])
-        &amp;&amp; n().uid == request.auth.uid &amp;&amp; n().status == 'sent'
+        &amp;&amp; n().keys().hasOnly(['uid','callId','callTitle','name','phone','age','guardian','height','city','experience','link','status','at','part'])
+        &amp;&amp; text(n().get('part', ''), 80) &amp;&amp; n().uid == request.auth.uid &amp;&amp; n().status == 'sent'
         &amp;&amp; text(n().name, 80) &amp;&amp; text(n().phone, 20) &amp;&amp; text(n().experience, 1500) &amp;&amp; text(n().link, 300) &amp;&amp; text(n().guardian, 120)
         &amp;&amp; n().age is number &amp;&amp; (n().age >= 18 || n().guardian.size() > 5)
         &amp;&amp; get(/databases/$(db)/documents/casting/$(n().callId)).data.status == 'open';
