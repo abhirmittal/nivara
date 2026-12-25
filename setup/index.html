@@ -32,17 +32,20 @@ service cloud.firestore {
     // The contact and the link code live in callinfo, which only the founder can read.
     function brief(id) { return getAfter(/databases/$(db)/documents/callinfo/$(id)).data; }
     function shapely() {
-      return n().at is number &amp;&amp; n().status in ['open','closed']
+      return n().at is number &amp;&amp; n().status in ['open','closed','review']
         &amp;&amp; n().keys().hasOnly(['kind','genre','gender','ageMin','ageMax','city','role','count','size','exp','about','langs','skills','refs','hMin','hMax','build','hair','look','refLink','dates','pay','until','stay','usage','care','send','script','synopsis','status','at','rev','poster'])
         &amp;&amp; text(n().get('poster', ''), 12) &amp;&amp; text(n().kind, 40) &amp;&amp; text(n().genre, 60) &amp;&amp; text(n().city, 80) &amp;&amp; text(n().role, 80) &amp;&amp; text(n().about, 1800) &amp;&amp; text(n().synopsis, 900) &amp;&amp; text(n().look, 700) &amp;&amp; text(n().care, 600) &amp;&amp; text(n().send, 700)
         &amp;&amp; text(n().pay, 120) &amp;&amp; text(n().refLink, 300) &amp;&amp; text(n().script, 300) &amp;&amp; text(n().until, 10) &amp;&amp; text(n().usage, 160)
         &amp;&amp; n().refs is list &amp;&amp; n().refs.size() &lt;= 3 &amp;&amp; n().refs.join('').size() &lt; 800000;
     }
+    function allowed(via) { return via == 'app' &amp;&amp; get(/databases/$(db)/documents/casters/app).data.get('auto', false) == false ? signedIn() &amp;&amp; n().status == 'review' : n().status == 'open' &amp;&amp; (via != 'app' || signedIn()); }
     match /casting/{id} {
-      allow create: if shapely() &amp;&amp; n().status == 'open' &amp;&amp; existsAfter(/databases/$(db)/documents/callinfo/$(id))
+      // Calls from the Casting tab (link code 'app') need a sign-in, and wait for the founder unless he switched that off.
+      allow create: if shapely() &amp;&amp; allowed(brief(id).via) &amp;&amp; existsAfter(/databases/$(db)/documents/callinfo/$(id))
         &amp;&amp; get(/databases/$(db)/documents/casters/$(brief(id).via)).data.on == true;
       // The agency changes its own call: the same save must also write casters/&lt;their link>/edits/&lt;call>.
       allow update: if shapely() &amp;&amp; n().at == resource.data.at &amp;&amp; n().rev is number &amp;&amp; n().rev != resource.data.get('rev', 0)
+        &amp;&amp; (n().status == 'closed' || (brief(id).via == 'app' &amp;&amp; get(/databases/$(db)/documents/casters/app).data.get('auto', false) == false ? n().status == 'review' : n().status == resource.data.status))
         &amp;&amp; getAfter(/databases/$(db)/documents/casters/$(brief(id).via)/edits/$(id)).data.rev == n().rev;
     }
     match /callinfo/{id} {
