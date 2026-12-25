@@ -31,21 +31,29 @@ service cloud.firestore {
     // Casting calls that agencies post through a link the founder made. No sign-in, but the link must be on.
     // The contact and the link code live in callinfo, which only the founder can read.
     function brief(id) { return getAfter(/databases/$(db)/documents/callinfo/$(id)).data; }
-    match /casting/{id} {
-      allow create: if n().status == 'open' &amp;&amp; n().at is number &amp;&amp; existsAfter(/databases/$(db)/documents/callinfo/$(id))
-        &amp;&amp; get(/databases/$(db)/documents/casters/$(brief(id).via)).data.on == true
-        &amp;&amp; n().keys().hasOnly(['title','kind','company','maker','synopsis','role','size','count','gender','ageMin','ageMax','about','hMin','hMax','build','hair','look','refLink','langs','skills','exp','city','dates','pay','stay','usage','care','send','script','until','refs','status','at'])
-        &amp;&amp; text(n().title, 80) &amp;&amp; text(n().role, 80) &amp;&amp; text(n().company, 80) &amp;&amp; text(n().about, 1800) &amp;&amp; text(n().synopsis, 900) &amp;&amp; text(n().look, 700) &amp;&amp; text(n().care, 600) &amp;&amp; text(n().send, 700)
-        &amp;&amp; text(n().pay, 120) &amp;&amp; text(n().refLink, 300) &amp;&amp; text(n().script, 300) &amp;&amp; text(n().until, 10)
+    function shapely() {
+      return n().at is number &amp;&amp; n().status in ['open','closed']
+        &amp;&amp; n().keys().hasOnly(['kind','genre','gender','ageMin','ageMax','city','role','count','size','exp','about','langs','skills','refs','hMin','hMax','build','hair','look','refLink','dates','pay','until','stay','usage','care','send','script','synopsis','status','at','rev'])
+        &amp;&amp; text(n().kind, 40) &amp;&amp; text(n().genre, 60) &amp;&amp; text(n().city, 80) &amp;&amp; text(n().role, 80) &amp;&amp; text(n().about, 1800) &amp;&amp; text(n().synopsis, 900) &amp;&amp; text(n().look, 700) &amp;&amp; text(n().care, 600) &amp;&amp; text(n().send, 700)
+        &amp;&amp; text(n().pay, 120) &amp;&amp; text(n().refLink, 300) &amp;&amp; text(n().script, 300) &amp;&amp; text(n().until, 10) &amp;&amp; text(n().usage, 160)
         &amp;&amp; n().refs is list &amp;&amp; n().refs.size() &lt;= 3 &amp;&amp; n().refs.join('').size() &lt; 800000;
-      allow update: if changed().hasOnly(['status']) &amp;&amp; n().status == 'closed' &amp;&amp; brief(id).get('proof', '-') == brief(id).via;
+    }
+    match /casting/{id} {
+      allow create: if shapely() &amp;&amp; n().status == 'open' &amp;&amp; existsAfter(/databases/$(db)/documents/callinfo/$(id))
+        &amp;&amp; get(/databases/$(db)/documents/casters/$(brief(id).via)).data.on == true;
+      // The agency changes its own call: the same save must also write casters/&lt;their link>/edits/&lt;call>.
+      allow update: if shapely() &amp;&amp; n().at == resource.data.at &amp;&amp; n().rev is number &amp;&amp; n().rev != resource.data.get('rev', 0)
+        &amp;&amp; getAfter(/databases/$(db)/documents/casters/$(brief(id).via)/edits/$(id)).data.rev == n().rev;
     }
     match /callinfo/{id} {
       allow read, write: if owner();
-      allow create: if n().keys().hasOnly(['via','contact','phone','mail','seen','at']) &amp;&amp; n().seen == false &amp;&amp; n().at is number
-        &amp;&amp; text(n().via, 40) &amp;&amp; text(n().contact, 80) &amp;&amp; text(n().phone, 20) &amp;&amp; text(n().mail, 80)
+      allow create: if n().keys().hasOnly(['via','contact','phone','mail','company','project','raw','seen','at']) &amp;&amp; n().seen == false &amp;&amp; n().at is number
+        &amp;&amp; text(n().via, 40) &amp;&amp; text(n().contact, 80) &amp;&amp; text(n().phone, 20) &amp;&amp; text(n().mail, 80) &amp;&amp; text(n().company, 80) &amp;&amp; text(n().project, 80) &amp;&amp; text(n().raw, 4000)
         &amp;&amp; !exists(/databases/$(db)/documents/casting/$(id)) &amp;&amp; existsAfter(/databases/$(db)/documents/casting/$(id));
-      allow update: if changed().hasOnly(['proof']) &amp;&amp; n().proof == resource.data.via;
+    }
+    match /casters/{tok}/edits/{id} {
+      allow create, update: if n().keys().hasOnly(['rev']) &amp;&amp; n().rev is number
+        &amp;&amp; get(/databases/$(db)/documents/casters/$(tok)).data.on == true &amp;&amp; get(/databases/$(db)/documents/callinfo/$(id)).data.via == tok;
     }
     // Links the founder makes: for agencies, for actors, and shortlists to share. Anyone holding one can open it.
     match /casters/{id} { allow get: if true; allow list, write: if owner(); }
@@ -143,7 +151,7 @@ service cloud.firestore {
       allow update: if owner() || (mine() &amp;&amp; resource.data.get('blocked', false) == false &amp;&amp; n().uid == request.auth.uid &amp;&amp; shape() &amp;&amp; adult());
       allow delete: if owner() || (mine() &amp;&amp; resource.data.get('blocked', false) == false);
       function shape() {
-        return slug.matches('[a-z0-9]+(-[a-z0-9]+)*') &amp;&amp; slug.size() &lt;= 40 &amp;&amp; !(slug in ['app','admin','setup','p','nivara','img','guide','memories'])
+        return slug.matches('[a-z0-9]+(-[a-z0-9]+)*') &amp;&amp; slug.size() &lt;= 40 &amp;&amp; !(slug in ['app','admin','setup','p','nivara','img','guide','memories','poster','c'])
           &amp;&amp; n().keys().hasOnly(['uid','name','card','folio','facts','links','slots','contact','phone','mail','at'])
           &amp;&amp; text(n().name, 80) &amp;&amp; n().links.size() &lt;= 40 &amp;&amp; n().slots.size() &lt;= 24 &amp;&amp; text(n().facts.get('closer', ''), 1500) &amp;&amp; text(n().phone, 20) &amp;&amp; text(n().mail, 80);
       }
