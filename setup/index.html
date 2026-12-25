@@ -33,8 +33,8 @@ service cloud.firestore {
     function brief(id) { return getAfter(/databases/$(db)/documents/callinfo/$(id)).data; }
     function shapely() {
       return n().at is number &amp;&amp; n().status in ['open','closed']
-        &amp;&amp; n().keys().hasOnly(['kind','genre','gender','ageMin','ageMax','city','role','count','size','exp','about','langs','skills','refs','hMin','hMax','build','hair','look','refLink','dates','pay','until','stay','usage','care','send','script','synopsis','status','at','rev'])
-        &amp;&amp; text(n().kind, 40) &amp;&amp; text(n().genre, 60) &amp;&amp; text(n().city, 80) &amp;&amp; text(n().role, 80) &amp;&amp; text(n().about, 1800) &amp;&amp; text(n().synopsis, 900) &amp;&amp; text(n().look, 700) &amp;&amp; text(n().care, 600) &amp;&amp; text(n().send, 700)
+        &amp;&amp; n().keys().hasOnly(['kind','genre','gender','ageMin','ageMax','city','role','count','size','exp','about','langs','skills','refs','hMin','hMax','build','hair','look','refLink','dates','pay','until','stay','usage','care','send','script','synopsis','status','at','rev','poster'])
+        &amp;&amp; text(n().get('poster', ''), 12) &amp;&amp; text(n().kind, 40) &amp;&amp; text(n().genre, 60) &amp;&amp; text(n().city, 80) &amp;&amp; text(n().role, 80) &amp;&amp; text(n().about, 1800) &amp;&amp; text(n().synopsis, 900) &amp;&amp; text(n().look, 700) &amp;&amp; text(n().care, 600) &amp;&amp; text(n().send, 700)
         &amp;&amp; text(n().pay, 120) &amp;&amp; text(n().refLink, 300) &amp;&amp; text(n().script, 300) &amp;&amp; text(n().until, 10) &amp;&amp; text(n().usage, 160)
         &amp;&amp; n().refs is list &amp;&amp; n().refs.size() &lt;= 3 &amp;&amp; n().refs.join('').size() &lt; 800000;
     }
