@@ -164,7 +164,7 @@ service cloud.firestore {
       allow update: if owner() || (mine() &amp;&amp; resource.data.get('blocked', false) == false &amp;&amp; n().uid == request.auth.uid &amp;&amp; shape() &amp;&amp; adult());
       allow delete: if owner() || (mine() &amp;&amp; resource.data.get('blocked', false) == false);
       function shape() {
-        return slug.matches('[a-z0-9]+(-[a-z0-9]+)*') &amp;&amp; slug.size() &lt;= 40 &amp;&amp; !(slug in ['app','admin','setup','p','nivara','img','guide','memories','poster','c'])
+        return slug.matches('[a-z0-9]+(-[a-z0-9]+)*') &amp;&amp; slug.size() &lt;= 40 &amp;&amp; !(slug in ['site','go','get','about','community','links','watch','ebooks','whats-on','acting-regulars','casting','privacy','books','people','thumbs','ocr','home','app','admin','setup','p','nivara','img','guide','memories','poster','c'])
           &amp;&amp; n().keys().hasOnly(['uid','name','card','folio','facts','links','slots','contact','phone','mail','at'])
           &amp;&amp; text(n().name, 80) &amp;&amp; n().links.size() &lt;= 40 &amp;&amp; n().slots.size() &lt;= 24 &amp;&amp; text(n().facts.get('closer', ''), 1500) &amp;&amp; text(n().phone, 20) &amp;&amp; text(n().mail, 80);
       }
