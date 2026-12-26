@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nivara app setup</title>
 <style>@font-face{font-family:Rozha;src:url(../app/rozha.woff2)}@font-face{font-family:Mukta;src:url(../app/mukta-400.woff2)}@font-face{font-family:Mukta;font-weight:700;src:url(../app/mukta-700.woff2)}*{box-sizing:border-box}body{margin:0 auto;max-width:680px;padding:28px 20px 80px;background:#120507;color:#f8e9d0;font:17.5px/1.55 Mukta,sans-serif}h1,h2{font-family:Rozha,serif;font-weight:400;line-height:1.1}h1{font-size:40px;margin:0}h2{font-size:26px;margin:40px 0 8px}a{color:#e9b254}li{margin:8px 0}b{color:#fff}button{min-height:52px;width:100%;border:0;border-radius:3px;background:#e9b254;color:#1d0a06;font:700 18px Mukta,sans-serif}a.b{display:grid;place-items:center;min-height:52px;border-radius:3px;border:2px solid #e9b254;color:#f8e9d0;font-weight:700;text-decoration:none;margin:12px 0}textarea{width:100%;height:150px;margin-top:12px;background:#210a0d;color:#d9bfa4;border:1px solid #6b3a2c;padding:12px;font:13px/1.4 monospace}code{background:#210a0d;padding:2px 7px;overflow-wrap:anywhere}</style></head><body>
-<h1>Switch on real logins</h1><p>Do this once. It is free and needs no card. On a phone, open your browser menu and choose <b>Desktop site</b> first. Each button opens the right page.</p>
+<h1>Switch on real logins</h1><p>Do this once, about 15 minutes. It is free and needs no card. On a phone, open your browser menu and choose <b>Desktop site</b> first. Each button opens the right page.</p>
 <h2>1. Create the project</h2><p>Sign in as <b>hello.nivara@gmail.com</b>. Name the project <b>Nivara</b>. Analytics can stay off. If it offers a paid “Blaze” plan, skip it and stay on Spark.</p><a class="b" href="https://console.firebase.google.com/" target="_blank" rel="noopener">Open Firebase</a>
 <h2>2. Switch on Google and mobile sign-in</h2><p>Tap Get started. Then enable <b>Google</b>, and enable <b>Email/Password</b> (this one also runs the mobile number login).</p><a class="b" href="https://console.firebase.google.com/project/_/authentication/providers" target="_blank" rel="noopener">Open sign-in methods</a>
 <p>Then under Authorized domains, add <code>nivara.art</code></p><a class="b" href="https://console.firebase.google.com/project/_/authentication/settings" target="_blank" rel="noopener">Open authorized domains</a>
@@ -21,8 +21,8 @@ service cloud.firestore {
 
     // Public content: anyone reads, only Nivara writes.
     match /{col}/{id} {
-      allow read: if col in ['settings','classes','episodes','casting','library','alerts','people'];
-      allow write: if col in ['settings','classes','episodes','casting','library','alerts','people'] &amp;&amp; owner();
+      allow read: if col in ['settings','classes','episodes','casting','library','alerts','people','voices'];
+      allow write: if col in ['settings','classes','episodes','casting','library','alerts','people','voices'] &amp;&amp; owner();
       // Team: list classes and events, and tell students. Never prices on a live listing, seats, or where money goes.
       allow create: if team() &amp;&amp; ((col == 'classes' &amp;&amp; n().get('payLink', '') == '' &amp;&amp; n().get('alsoAt', '') == '' &amp;&amp; n().seatsTaken == 0) || col == 'alerts');
       allow update: if team() &amp;&amp; col == 'classes' &amp;&amp; !changed().hasAny(['plans','payLink','alsoAt','seatsTaken','packFor']);
@@ -129,6 +129,21 @@ service cloud.firestore {
           &amp;&amp; changed().hasOnly(['status','ref']) &amp;&amp; text(n().ref, 60))
         || (resource.data.status == 'confirmed' &amp;&amp; n().status == 'moved' &amp;&amp; changed().hasOnly(['status']))));
       allow delete: if owner();
+    }
+
+    // Someone looked at a listing and may have left without booking. Only the founder reads the list.
+    match /leads/{id} {
+      allow read, delete: if owner() || resource == null || mine();
+      allow create, update: if signedIn() &amp;&amp; n().uid == request.auth.uid &amp;&amp; id == request.auth.uid + '_' + n().classId
+        &amp;&amp; n().keys().hasOnly(['uid','classId','name','phone','step','at']) &amp;&amp; n().step in ['look','book'] &amp;&amp; n().at is number
+        &amp;&amp; text(n().name, 80) &amp;&amp; text(n().phone, 20) &amp;&amp; exists(/databases/$(db)/documents/classes/$(n().classId));
+    }
+    // What has already gone out on WhatsApp, so nobody hears the same thing twice.
+    match /outbox/{id} { allow read, write: if owner(); }
+    // Riyaaz: a person's own practice record.
+    match /practice/{uid} {
+      allow read, delete: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid);
+      allow create, update: if signedIn() &amp;&amp; request.auth.uid == uid &amp;&amp; n().keys().hasOnly(['uid','s','at']) &amp;&amp; n().uid == uid &amp;&amp; text(n().s, 60000) &amp;&amp; n().at is number;
     }
 
     match /profiles/{uid} {
