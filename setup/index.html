@@ -19,6 +19,9 @@ service cloud.firestore {
     function n() { return request.resource.data; }
     function changed() { return n().diff(resource.data).affectedKeys(); }
 
+    // When a workshop begins. Without an exact time it is 8 PM in India.
+    function starts(k) { return k.get('startAt', null) != null ? k.startAt : timestamp.date(int(k.start.split('-')[0]), int(k.start.split('-')[1]), int(k.start.split('-')[2])).toMillis() + 52200000; }
+
     // Public content: anyone reads, only Nivara writes.
     match /{col}/{id} {
       allow read: if col in ['settings','classes','episodes','casting','library','alerts','people','voices'];
@@ -100,7 +103,13 @@ service cloud.firestore {
       allow create, delete: if owner();
       allow update: if owner()
         || (team() &amp;&amp; resource.data.status == 'confirmed' &amp;&amp; changed().hasOnly(['att','by']) &amp;&amp; n().by == request.auth.uid)
-        || (mine() &amp;&amp; resource.data.status == 'confirmed' &amp;&amp; n().status == 'moved' &amp;&amp; changed().hasOnly(['status']));
+        || (mine() &amp;&amp; resource.data.status == 'confirmed' &amp;&amp; n().status == 'moved' &amp;&amp; changed().hasOnly(['status']))
+        // A member registers a pack for one workshop, or takes it back, until six hours before it starts.
+        || (mine() &amp;&amp; resource.data.status == 'confirmed' &amp;&amp; resource.data.series == 'regulars' &amp;&amp; changed().hasOnly(['reg','rk']) &amp;&amp; n().rk is string
+          &amp;&amp; n().reg.diff(resource.data.get('reg', {})).affectedKeys() == [n().rk].toSet() &amp;&amp; n().reg.size() &lt;= resource.data.ws
+          &amp;&amp; week(n().rk).get('series', '') == 'regulars' &amp;&amp; request.time.toMillis() &lt; starts(week(n().rk)) - 21600000
+          &amp;&amp; (!(n().rk in n().reg) || (n().reg[n().rk].keys().hasOnly(['at']) &amp;&amp; n().reg[n().rk].at is number)));
+      function week(id) { return get(/databases/$(db)/documents/classes/$(id)).data; }
     }
 
     match /bookings/{id} {
@@ -109,7 +118,8 @@ service cloud.firestore {
       function plan() { return k().plans[n().plan]; }
       allow read: if owner() || mine();
       allow create: if owner() || (signedIn()
-        &amp;&amp; n().keys().hasOnly(['uid','classId','classTitle','when','plan','planLabel','series','ws','sessions','fee','base','off','refby','credit','name','phone','code','status','ref','at'])
+        &amp;&amp; n().keys().hasOnly(['uid','classId','classTitle','when','plan','planLabel','series','ws','sessions','fee','base','off','refby','credit','name','phone','code','status','ref','at','week'])
+        &amp;&amp; text(n().get('week', ''), 60) &amp;&amp; (k().get('series', '') != 'regulars' || k().get('start', '') == '' || request.time.toMillis() &lt; starts(k()) - 21600000)
         &amp;&amp; n().uid == request.auth.uid &amp;&amp; n().status == 'pending' &amp;&amp; n().ref == ''
         &amp;&amp; text(n().name, 80) &amp;&amp; text(n().phone, 20) &amp;&amp; text(n().code, 12) &amp;&amp; n().at is number
         &amp;&amp; k().status == 'open' &amp;&amp; n().classTitle == k().title &amp;&amp; n().when == k().when
@@ -129,6 +139,25 @@ service cloud.firestore {
           &amp;&amp; changed().hasOnly(['status','ref']) &amp;&amp; text(n().ref, 60))
         || (resource.data.status == 'confirmed' &amp;&amp; n().status == 'moved' &amp;&amp; changed().hasOnly(['status']))));
       allow delete: if owner();
+    }
+
+    // The wall of Acting Regulars: first name, a small picture if they chose one, and how many sessions they came to.
+    match /wall/{uid} {
+      function part() { return resource == null ? n().keys().toSet() : changed(); }
+      allow read: if true;
+      allow write: if owner();
+      allow create, update: if signedIn() &amp;&amp; request.auth.uid == uid &amp;&amp; part().hasOnly(['name','pic','hide','at']) &amp;&amp; text(n().get('name', ''), 20)
+        &amp;&amp; text(n().get('pic', ''), 60000) &amp;&amp; (n().get('pic', '') == '' || n().pic[0:23] == 'data:image/jpeg;base64,') &amp;&amp; n().get('hide', false) is bool;
+      allow create, update: if team() &amp;&amp; part().hasOnly(['name','n','mo','at']) &amp;&amp; text(n().get('name', ''), 20) &amp;&amp; n().n is int &amp;&amp; n().n >= 0;
+      allow delete: if signedIn() &amp;&amp; request.auth.uid == uid;
+    }
+    // After each session: did you come, and what did you take home.
+    match /takes/{id} {
+      allow read: if owner() || team() || resource == null || mine();
+      allow delete: if owner() || mine();
+      allow create, update: if signedIn() &amp;&amp; n().uid == request.auth.uid &amp;&amp; (resource == null || mine()) &amp;&amp; id == n().uid + '_' + n().date + '_' + n().cid
+        &amp;&amp; n().keys().hasOnly(['uid','name','cid','title','date','came','t','at']) &amp;&amp; n().date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}') &amp;&amp; n().came is bool &amp;&amp; n().at is number
+        &amp;&amp; text(n().name, 80) &amp;&amp; text(n().cid, 60) &amp;&amp; text(n().title, 120) &amp;&amp; text(n().t, 1500);
     }
 
     // Someone looked at a listing and may have left without booking. Only the founder reads the list.
