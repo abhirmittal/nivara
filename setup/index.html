@@ -146,6 +146,70 @@ service cloud.firestore {
       allow create, update: if signedIn() &amp;&amp; request.auth.uid == uid &amp;&amp; n().keys().hasOnly(['uid','s','at']) &amp;&amp; n().uid == uid &amp;&amp; text(n().s, 60000) &amp;&amp; n().at is number;
     }
 
+    // Playing together. A friend code is found only by someone who was given it.
+    match /codes/{code} {
+      allow get: if signedIn();
+      allow list, delete: if mine();
+      allow create, update: if signedIn() &amp;&amp; code.matches('[A-Z2-9]{6}') &amp;&amp; n().keys().hasOnly(['uid','name','at']) &amp;&amp; n().uid == request.auth.uid
+        &amp;&amp; text(n().name, 40) &amp;&amp; n().at is number &amp;&amp; (resource == null || mine());
+    }
+    // Two people become friends only when the second one says yes. Asking needs their code, or a room you are both in.
+    match /friends/{id} {
+      function both(d) { return request.auth.uid in d.uids; }
+      allow read: if signedIn() &amp;&amp; (resource == null || both(resource.data));
+      allow delete: if signedIn() &amp;&amp; both(resource.data);
+      allow create: if signedIn() &amp;&amp; n().keys().hasOnly(['uids','names','from','ok','at','code','room']) &amp;&amp; n().uids.size() == 2 &amp;&amp; both(n())
+        &amp;&amp; n().uids[0] &lt; n().uids[1] &amp;&amp; id == n().uids[0] + '_' + n().uids[1] &amp;&amp; n().from == request.auth.uid &amp;&amp; n().ok == false &amp;&amp; n().at is number
+        &amp;&amp; n().names.keys().hasOnly(n().uids) &amp;&amp; text(n().names[n().uids[0]], 40) &amp;&amp; text(n().names[n().uids[1]], 40)
+        &amp;&amp; (n().get('code', '') != '' ? get(/databases/$(db)/documents/codes/$(n().code)).data.uid in n().uids &amp;&amp; get(/databases/$(db)/documents/codes/$(n().code)).data.uid != request.auth.uid
+          : get(/databases/$(db)/documents/rooms/$(n().room)).data.uids.hasAll(n().uids));
+      allow update: if signedIn() &amp;&amp; both(resource.data) &amp;&amp; resource.data.from != request.auth.uid &amp;&amp; changed().hasOnly(['ok']) &amp;&amp; n().ok == true;
+    }
+    // A room holds two to four people. Its id is a long secret, so only invited people can open it.
+    match /rooms/{room} {
+      function here() { return get(/databases/$(db)/documents/rooms/$(room)).data; }
+      function inside() { return signedIn() &amp;&amp; request.auth.uid in here().uids; }
+      function lead() { return signedIn() &amp;&amp; here().host == request.auth.uid; }
+      allow get: if signedIn();
+      allow list: if signedIn() &amp;&amp; (request.auth.uid in resource.data.uids || request.auth.uid in resource.data.asked || resource.data.host == request.auth.uid);
+      allow create: if signedIn() &amp;&amp; room.size() >= 12 &amp;&amp; n().keys().hasOnly(['host','uids','names','asked','game','state','round','seats','seed','at'])
+        &amp;&amp; n().host == request.auth.uid &amp;&amp; n().uids == [request.auth.uid] &amp;&amp; n().names.keys().hasOnly([request.auth.uid]) &amp;&amp; text(n().names[request.auth.uid], 40)
+        &amp;&amp; n().asked.size() &lt;= 8 &amp;&amp; n().state == 'wait' &amp;&amp; n().round == 0 &amp;&amp; text(n().game, 20) &amp;&amp; text(n().seed, 40) &amp;&amp; n().at is number;
+      allow delete: if signedIn() &amp;&amp; resource.data.host == request.auth.uid;
+      allow update: if signedIn() &amp;&amp; (
+        // the host chooses the game, starts it, invites friends or takes someone out
+        (resource.data.host == request.auth.uid &amp;&amp; changed().hasOnly(['game','state','round','seats','asked','uids','at']) &amp;&amp; n().state in ['wait','play'] &amp;&amp; n().round is int
+          &amp;&amp; text(n().game, 20) &amp;&amp; n().asked.size() &lt;= 8 &amp;&amp; n().uids.size() >= 1 &amp;&amp; resource.data.uids.hasAll(n().uids) &amp;&amp; request.auth.uid in n().uids &amp;&amp; n().seats.size() &lt;= 4 &amp;&amp; n().uids.hasAll(n().seats))
+        // one more person walks in
+        || (resource.data.state == 'wait' &amp;&amp; !(request.auth.uid in resource.data.uids) &amp;&amp; resource.data.uids.size() &lt; 4 &amp;&amp; changed().hasOnly(['uids','names'])
+          &amp;&amp; n().uids == resource.data.uids.concat([request.auth.uid]) &amp;&amp; n().names.diff(resource.data.names).affectedKeys().hasOnly([request.auth.uid]) &amp;&amp; text(n().names[request.auth.uid], 40))
+        // or leaves before it starts
+        || (resource.data.state == 'wait' &amp;&amp; request.auth.uid in resource.data.uids &amp;&amp; changed().hasOnly(['uids']) &amp;&amp; n().uids == resource.data.uids.removeAll([request.auth.uid])));
+      // A move is written once and never changed, so everybody plays the same game.
+      match /moves/{m} {
+        allow read: if inside();
+        allow create: if inside() &amp;&amp; n().keys().hasOnly(['r','k','by','v']) &amp;&amp; n().by == request.auth.uid &amp;&amp; n().r is int &amp;&amp; n().k is int &amp;&amp; m == string(n().r) + '_' + string(n().k) &amp;&amp; text(n().v, 200);
+        allow delete: if lead();
+      }
+      match /chat/{m} {
+        allow read: if inside();
+        allow create: if inside() &amp;&amp; n().keys().hasOnly(['by','t','e','at']) &amp;&amp; n().by == request.auth.uid &amp;&amp; text(n().t, 300) &amp;&amp; n().e is bool &amp;&amp; n().at is number;
+        allow delete: if lead() || mine0();
+        function mine0() { return signedIn() &amp;&amp; resource.data.by == request.auth.uid; }
+      }
+      match /here/{uid} {
+        allow read: if inside();
+        allow create, update: if inside() &amp;&amp; request.auth.uid == uid &amp;&amp; n().keys().hasOnly(['at','call','mic','cam','gone']) &amp;&amp; n().at is number &amp;&amp; text(n().call, 20) &amp;&amp; n().mic is bool &amp;&amp; n().cam is bool &amp;&amp; n().gone is bool;
+        allow delete: if lead() || (signedIn() &amp;&amp; request.auth.uid == uid);
+      }
+      // The handshake of a call. Only the two people in it can read it.
+      match /sig/{m} {
+        allow read: if signedIn() &amp;&amp; (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid || lead());
+        allow create: if inside() &amp;&amp; n().keys().hasOnly(['from','to','k','d','at']) &amp;&amp; n().from == request.auth.uid &amp;&amp; n().to in here().uids &amp;&amp; text(n().k, 60) &amp;&amp; text(n().d, 30000) &amp;&amp; n().at is number;
+        allow delete: if lead() || (signedIn() &amp;&amp; (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid));
+      }
+    }
+
     match /profiles/{uid} {
       allow read, delete: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid);
       allow create, update: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid
