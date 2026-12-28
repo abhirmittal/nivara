@@ -14,6 +14,7 @@ service cloud.firestore {
     function me() { return hasRole() ? get(/databases/$(db)/documents/roles/$(request.auth.uid)).data : {}; }
     // Team members must be approved by the founder and signed in with Google.
     function team() { return signedIn() &amp;&amp; request.auth.token.firebase.sign_in_provider == 'google.com' &amp;&amp; me().get('role', '') == 'team'; }
+    function amb() { return signedIn() &amp;&amp; request.auth.token.firebase.sign_in_provider == 'google.com' &amp;&amp; me().get('role', '') == 'ambassador'; }
     function mine() { return signedIn() &amp;&amp; resource.data.uid == request.auth.uid; }
     function text(v, max) { return v is string &amp;&amp; v.size() &lt;= max; }
     function n() { return request.resource.data; }
@@ -99,10 +100,10 @@ service cloud.firestore {
     }
     // Attendance only: no money, phone numbers or photos, so the team can use it safely.
     match /register/{id} {
-      allow read: if owner() || team() || mine();
+      allow read: if owner() || team() || amb() || mine();
       allow create, delete: if owner();
       allow update: if owner()
-        || (team() &amp;&amp; resource.data.status == 'confirmed' &amp;&amp; changed().hasOnly(['att','by']) &amp;&amp; n().by == request.auth.uid)
+        || ((team() || amb()) &amp;&amp; resource.data.status == 'confirmed' &amp;&amp; changed().hasOnly(['att','by']) &amp;&amp; n().by == request.auth.uid)
         || (mine() &amp;&amp; resource.data.status == 'confirmed' &amp;&amp; n().status == 'moved' &amp;&amp; changed().hasOnly(['status']))
         // A member registers a pack for one workshop, or takes it back, until six hours before it starts.
         || (mine() &amp;&amp; resource.data.status == 'confirmed' &amp;&amp; resource.data.series == 'regulars' &amp;&amp; changed().hasOnly(['reg','rk']) &amp;&amp; n().rk is string
