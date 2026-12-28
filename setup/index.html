@@ -133,11 +133,21 @@ service cloud.firestore {
         &amp;&amp; n().ws == plan().ws &amp;&amp; n().sessions == plan().sessions &amp;&amp; n().planLabel == plan().label
         &amp;&amp; n().credit is int &amp;&amp; n().credit >= 0 &amp;&amp; n().credit &lt;= n().fee
         &amp;&amp; (k().seats == null || k().seatsTaken &lt; k().seats));
-      // Students may report a payment, cancel an unpaid booking, or leave a pack.
-      // Attendance and money are only ever written by Nivara.
+      // Students upload a payment screenshot with its transaction id. Under ₹1,000 the seat
+      // confirms itself at once; ₹1,000 and above waits for Nivara to approve it by hand.
+      // The amount, the attendance and the money itself are only ever written by Nivara.
+      function due() { return resource.data.fee - resource.data.get('credit', 0); }
       allow update: if owner() || (mine() &amp;&amp; (
-        (resource.data.status in ['pending','claimed'] &amp;&amp; n().status in ['claimed','cancelled']
-          &amp;&amp; changed().hasOnly(['status','ref']) &amp;&amp; text(n().ref, 60))
+        (resource.data.status in ['pending','claimed']
+          &amp;&amp; changed().hasOnly(['status','ref','shot','checks','paidAt'])
+          &amp;&amp; text(n().ref, 60) &amp;&amp; n().ref.size() >= 6
+          &amp;&amp; n().shot is string &amp;&amp; n().shot.size() &lt;= 1400000
+          &amp;&amp; n().checks is map &amp;&amp; n().paidAt is number
+          &amp;&amp; (n().status == 'claimed'
+            || (n().status == 'confirmed' &amp;&amp; due() &lt; 1000
+              &amp;&amp; request.time.toMillis() &lt; resource.data.at + 1800000)))
+        || (resource.data.status in ['pending','claimed'] &amp;&amp; n().status == 'cancelled'
+          &amp;&amp; changed().hasOnly(['status']))
         || (resource.data.status == 'confirmed' &amp;&amp; n().status == 'moved' &amp;&amp; changed().hasOnly(['status']))));
       allow delete: if owner();
     }
