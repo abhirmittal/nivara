@@ -98,6 +98,19 @@ service cloud.firestore {
         &amp;&amp; n().want in ['ambassador','team','member'] &amp;&amp; text(n().since, 7) &amp;&amp; text(n().name, 80) &amp;&amp; text(n().phone, 20)
         &amp;&amp; n().email in ['', request.auth.token.get('email', '')] &amp;&amp; text(n().code, 8) &amp;&amp; n().at is number);
     }
+    // Nivara Vault withdrawals. A member saves their payout details and asks for an amount; only Nivara moves the money and marks it paid.
+    // The Vault balance itself lives on the member's role doc and is written only by Nivara.
+    match /payouts/{uid} {
+      allow read: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid);
+      allow write: if owner();
+      allow create, update: if signedIn() &amp;&amp; request.auth.uid == uid &amp;&amp; n().uid == uid
+        &amp;&amp; n().keys().hasOnly(['uid','holder','acc','ifsc','upi','amt','status','note','at'])
+        &amp;&amp; text(n().get('holder',''), 80) &amp;&amp; text(n().get('acc',''), 30) &amp;&amp; text(n().get('ifsc',''), 15)
+        &amp;&amp; text(n().get('upi',''), 80) &amp;&amp; n().get('note','') == ''
+        &amp;&amp; n().amt is number &amp;&amp; n().amt >= 0 &amp;&amp; n().status in ['none','requested'] &amp;&amp; n().at is number
+        // A member can start a request only when no request is already open (Nivara clears it by paying or declining).
+        &amp;&amp; (resource == null || resource.data.status != 'requested');
+    }
     // Attendance only: no money, phone numbers or photos, so the team can use it safely.
     match /register/{id} {
       allow read: if owner() || team() || amb() || mine();
@@ -144,6 +157,9 @@ service cloud.firestore {
           &amp;&amp; n().checks is map &amp;&amp; n().paidAt is number)
         || (resource.data.status in ['pending','claimed'] &amp;&amp; n().status == 'cancelled'
           &amp;&amp; changed().hasOnly(['status']))
+        // Pay from the Nivara Vault: the member only raises the flag; Nivara checks the Vault and confirms.
+        || (resource.data.status in ['pending','claimed'] &amp;&amp; n().status == 'claimed'
+          &amp;&amp; changed().hasOnly(['status','vault']) &amp;&amp; n().vault == true)
         || (resource.data.status == 'confirmed' &amp;&amp; n().status == 'moved' &amp;&amp; changed().hasOnly(['status']))));
       allow delete: if owner();
     }
