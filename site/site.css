@@ -168,3 +168,4 @@ html:not([data-theme=dark]) .tr .ctb{right:0;height:clamp(340px,31vw,440px);-web
 .cs-site .hands h2{text-align:center}
 .cs-site .cs-w{list-style:none;padding:0;max-width:880px;margin-left:auto;margin-right:auto}
 .cs-site .cs-w strong{overflow-wrap:normal;word-break:normal}
+.upiid{overflow-wrap:anywhere}
