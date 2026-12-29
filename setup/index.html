@@ -205,6 +205,15 @@ service cloud.firestore {
       allow create, update: if signedIn() &amp;&amp; code.matches('[A-Z2-9]{6}') &amp;&amp; n().keys().hasOnly(['uid','name','at']) &amp;&amp; n().uid == request.auth.uid
         &amp;&amp; text(n().name, 40) &amp;&amp; n().at is number &amp;&amp; (resource == null || mine());
     }
+    // Phone → email map, so a member who registered with an email can still sign in by their number.
+    // Readable by anyone (needed before sign-in); each person may only write their own row.
+    match /logins/{phone} {
+      allow get: if true;
+      allow create, update: if signedIn() &amp;&amp; phone.matches('91[0-9]{10}') &amp;&amp; n().keys().hasOnly(['em','uid'])
+        &amp;&amp; n().uid == request.auth.uid &amp;&amp; text(n().get('em', ''), 120)
+        &amp;&amp; (resource == null || resource.data.uid == request.auth.uid);
+    }
+
     // Two people become friends only when the second one says yes. Asking needs their code, or a room you are both in.
     match /friends/{id} {
       function both(d) { return request.auth.uid in d.uids; }
