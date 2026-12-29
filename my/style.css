@@ -787,8 +787,7 @@ body{padding-bottom:0;min-height:100vh;display:flex;flex-direction:column;font-s
 .empty,.plans label{border:1px solid var(--line)}
 #view form input:not([type=radio]):not([type=checkbox]):not([type=file]),#view form select,#view form textarea{font-size:16px}
 @media(min-width:760px){#view{padding-top:44px}
- #view:not([data-page=casting]):not([data-page=watch]):not([data-page=ep]):not([data-page=riyaaz]):not([data-page=classes]) form{background:var(--up);border:1px solid var(--line);border-radius:18px;padding:22px 26px 26px;box-shadow:var(--sh)}
- #view form form{border:0;padding:0;box-shadow:none}
+ #view:not([data-page=casting]):not([data-page=watch]):not([data-page=ep]):not([data-page=riyaaz]):not([data-page=classes])>form{background:var(--up);border:1px solid var(--line);border-radius:18px;padding:22px 26px 26px;box-shadow:var(--sh)}
  #view[data-page=classes],#view[data-page=watch],#view[data-page=casting],#view[data-page=me],#view[data-page=passes],#view[data-page=library]{max-width:1040px}
  .tiles{grid-template-columns:repeat(3,1fr)}}
 .nvfoot{background:#170b0d;color:#d9c8c4;padding:28px clamp(18px,4vw,48px)}.nvfoot>div{max-width:1144px;margin:auto;display:flex;flex-wrap:wrap;gap:14px 28px;align-items:center}.nvfoot p{margin:0 auto 0 0;font-size:14px}.nvfoot a{color:#fff;text-decoration:none;font-weight:600;font-size:14px}
