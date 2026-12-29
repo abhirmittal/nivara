@@ -504,6 +504,26 @@ body[data-page=watch] #view{background:#faf3ec}
 .modalmsg{margin:0 0 18px;font-size:16px;line-height:1.45}
 .modalact{display:flex;gap:10px}
 .modalact .btn{flex:1;margin:0}
+
+/* The people behind a show: a lit green-room wall of framed portraits. Always dark, in both themes. */
+.cs{margin:26px 0 8px;padding:28px 12px 30px;border-radius:24px;text-align:center;color:#f7efe6;background:radial-gradient(120% 60% at 50% -8%,#8d1522 0,#3a0a11 45%,#160608 100%);overflow:hidden}
+.cs h2{margin:4px 0 6px;font-family:var(--disp);font-weight:var(--dw);font-size:clamp(27px,7.4vw,40px);line-height:1.12;color:#ffe3a8;text-wrap:balance}
+.cs-k{margin:0;font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:#d9b46a}
+.cs-s{margin:0 auto;max-width:34ch;font-size:14.5px;color:#d9c3bb}
+.cs-w{list-style:none;margin:24px 0 0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:24px 14px}
+.cs-w li{flex:0 0 calc(50% - 7px);max-width:200px;min-width:0}
+.cs-w figure{position:relative;margin:0 0 14px;padding:5px;border-radius:100px 100px 14px 14px;background:linear-gradient(155deg,#ffe7ad,#9a6f27 45%,#f3cf7e 75%,#7c571c);box-shadow:0 14px 26px #0009,0 -6px 30px #ffcf7a22}
+.cs-w li:nth-child(odd) figure{transform:rotate(-1.4deg)}.cs-w li:nth-child(even) figure{transform:rotate(1.4deg)}
+.cs-w img,.cs-w .cs-x{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;object-position:50% 20%;border-radius:96px 96px 10px 10px;background:#2a0d14}
+.cs-w .cs-x{display:grid;place-items:center;font:400 54px var(--disp);color:#d9b46a}
+.cs-w i{position:absolute;left:50%;bottom:-11px;transform:translateX(-50%);min-width:34px;padding:2px 8px;border-radius:20px;background:#160608;border:1px solid #d9b46a;font:700 11px/1.5 var(--f);color:#ffe3a8}
+.cs-w strong{display:block;font-family:var(--disp);font-weight:var(--dw);font-size:19px;line-height:1.2;overflow-wrap:anywhere}
+.cs-w small{display:block;margin-top:3px;font-size:13px;color:#e6c583;line-height:1.35}
+@media(min-width:700px){.cs-w li{flex-basis:calc(25% - 11px)}}
+.cs-ad input[name=own]{margin-top:8px}
+.cs-r{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}
+.cs-r>img,.cs-r>.cs-x{flex:none;width:64px;height:80px;border-radius:10px;object-fit:cover;background:var(--w);display:grid;place-items:center}
+.cs-r>div{flex:1;min-width:0}.cs-r input{width:100%;margin-bottom:6px}.cs-f{display:block;font-size:13px;color:var(--soft)}.cs-r p{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 0}
 /* coming up, one slide at a time */
 .ups{position:relative;height:var(--uh,150px);overflow:hidden;background:var(--up);touch-action:pan-y}.up0{position:absolute;inset:0;display:grid;grid-template-columns:47% 1fr;color:var(--ink)!important;text-decoration:none;visibility:hidden;transition:transform .75s cubic-bezier(.6,0,.2,1),visibility 0s .75s}.up0.on{visibility:visible;transition:transform .75s cubic-bezier(.6,0,.2,1),visibility 0s}
 .up0 .ui{position:relative;overflow:hidden;clip-path:polygon(0 0,100% 0,calc(100% - 26px) 100%,0 100%);background:#2a0d14}.ups .up0 .ui img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.ups .up0.po .ui img:not(.ub){object-fit:contain}.ups .up0 .ub{filter:blur(12px) brightness(.7);transform:scale(1.2)}.up0 .ui i{display:grid;place-items:center;height:100%;font:400 90px/1 "Rozha One",Georgia,serif;color:#fff;font-style:normal;background:linear-gradient(120deg,#a81423,#5a0b2b)}
