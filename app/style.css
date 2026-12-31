@@ -525,6 +525,7 @@ body[data-page=watch] #view{background:#faf3ec}
 .up0{grid-template-rows:minmax(0,1fr)}.ups:not(.one) .up0{bottom:20px}.up0 .ui,.up0 .ut{min-height:0}.up0 .ut{padding-bottom:6px}.up0 .ut b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:20px}
 .upd{flex-wrap:nowrap;right:6px;bottom:0}.upd button{width:18px;height:20px}
 .mq .ups:not(.one),.ups:not(.one){--uh:clamp(176px,22dvh,200px)}
+.up0 .ut b{font-size:20px!important;line-height:1.12!important}
 /* who are we: Nivara ID cards on a strap */
 @font-face{font-family:Archivo;font-display:swap;src:url(archivo.woff2)}
 .cw{--e:16px;margin:0 calc(var(--e)*-1);overflow:clip}.cwt{position:relative;display:grid;grid-template-columns:repeat(var(--tn),1fr);margin:0 var(--e) 12px;background:var(--w);isolation:isolate}.cwt::before{content:"";position:absolute;z-index:-1;top:0;bottom:0;width:calc(100%/var(--tn) + 14px);left:calc(var(--on)*(100%/var(--tn)) - var(--on)*14px/(var(--tn) - 1));background:#a81423;clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%);transition:left .42s cubic-bezier(.5,0,.1,1)}.cwt button{min-height:54px;border:0;background:none;color:var(--ink);font:400 clamp(14px,3.900vw,19px)/1.05 "Rozha One",Georgia,serif;cursor:pointer;padding:4px;transition:color .3s}.cwt [aria-selected=true]{color:#fff}
