@@ -20,6 +20,9 @@ service cloud.firestore {
     function n() { return request.resource.data; }
     function changed() { return n().diff(resource.data).affectedKeys(); }
 
+    // Mentors and experts, approved by the founder: they check entry at the door and read the room. Never money or phone numbers.
+    function mentor() { return signedIn() &amp;&amp; request.auth.token.firebase.sign_in_provider == 'google.com' &amp;&amp; me().get('role', '') == 'mentor'; }
+
     // When a workshop begins. Without an exact time it is 8 PM in India.
     function starts(k) { return k.get('startAt', null) != null ? k.startAt : timestamp.date(int(k.start.split('-')[0]), int(k.start.split('-')[1]), int(k.start.split('-')[2])).toMillis() + 52200000; }
 
@@ -95,7 +98,7 @@ service cloud.firestore {
       allow read, delete: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid);
       allow create, update: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid &amp;&amp; n().uid == uid &amp;&amp; n().status == 'waiting'
         &amp;&amp; n().keys().hasOnly(['uid','want','since','name','phone','email','code','status','at'])
-        &amp;&amp; n().want in ['ambassador','team','member'] &amp;&amp; text(n().since, 7) &amp;&amp; text(n().name, 80) &amp;&amp; text(n().phone, 20)
+        &amp;&amp; n().want in ['ambassador','team','member','mentor'] &amp;&amp; text(n().since, 7) &amp;&amp; text(n().name, 80) &amp;&amp; text(n().phone, 20)
         &amp;&amp; n().email in ['', request.auth.token.get('email', '')] &amp;&amp; text(n().code, 8) &amp;&amp; n().at is number);
     }
     // Nivara Vault withdrawals. A member saves their payout details and asks for an amount; only Nivara moves the money and marks it paid.
@@ -111,12 +114,35 @@ service cloud.firestore {
         // A member can start a request only when no request is already open (Nivara clears it by paying or declining).
         &amp;&amp; (resource == null || resource.data.status != 'requested');
     }
+    // Coupons anyone can see. Only Nivara makes them. A person can take one place of each, and never more places than there are.
+    match /coupons/{cid} {
+      allow read: if true;
+      allow write: if owner();
+      allow update: if signedIn() &amp;&amp; changed().hasOnly(['used']) &amp;&amp; n().used == resource.data.used + 1 &amp;&amp; n().used &lt;= resource.data.max
+        &amp;&amp; !exists(/databases/$(db)/documents/coupons/$(cid)/claims/$(request.auth.uid))
+        &amp;&amp; existsAfter(/databases/$(db)/documents/coupons/$(cid)/claims/$(request.auth.uid));
+      match /claims/{uid} {
+        allow read: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid);
+        allow write: if owner();
+        allow create: if signedIn() &amp;&amp; request.auth.uid == uid &amp;&amp; n().keys().hasOnly(['booking','at']) &amp;&amp; n().booking is string
+          &amp;&amp; !exists(/databases/$(db)/documents/bookings/$(n().booking))
+          &amp;&amp; getAfter(/databases/$(db)/documents/bookings/$(n().booking)).data.uid == uid
+          &amp;&amp; getAfter(/databases/$(db)/documents/bookings/$(n().booking)).data.classId == cid
+          &amp;&amp; getAfter(/databases/$(db)/documents/bookings/$(n().booking)).data.get('coupon', '') != ''
+          &amp;&amp; getAfter(/databases/$(db)/documents/coupons/$(cid)).data.used == get(/databases/$(db)/documents/coupons/$(cid)).data.used + 1;
+      }
+    }
+    // The coloured ticks, for everyone to see: a name and a role, nothing else. Only Nivara gives them.
+    match /badges/{uid} {
+      allow read: if true;
+      allow write: if owner();
+    }
     // Attendance only: no money, phone numbers or photos, so the team can use it safely.
     match /register/{id} {
-      allow read: if owner() || team() || amb() || mine();
+      allow read: if owner() || team() || amb() || mentor() || mine();
       allow create, delete: if owner();
       allow update: if owner()
-        || ((team() || amb()) &amp;&amp; resource.data.status == 'confirmed' &amp;&amp; changed().hasOnly(['att','by']) &amp;&amp; n().by == request.auth.uid)
+        || ((team() || amb() || mentor()) &amp;&amp; resource.data.status == 'confirmed' &amp;&amp; changed().hasOnly(['att','by']) &amp;&amp; n().by == request.auth.uid)
         || (mine() &amp;&amp; resource.data.status == 'confirmed' &amp;&amp; n().status == 'moved' &amp;&amp; changed().hasOnly(['status']))
         // A member registers a pack for one workshop, or takes it back, until six hours before it starts.
         || (mine() &amp;&amp; resource.data.status == 'confirmed' &amp;&amp; resource.data.series == 'regulars' &amp;&amp; changed().hasOnly(['reg','rk']) &amp;&amp; n().rk is string
@@ -130,9 +156,14 @@ service cloud.firestore {
       function k() { return get(/databases/$(db)/documents/classes/$(n().classId)).data; }
       function opens() { return k().get('opensAt', null) == null ? 0 : k().opensAt; }
       function plan() { return k().plans[n().plan]; }
+      // A public coupon: a fixed amount off one workshop. The same save claims one of the limited places (see coupons).
+      function deal() { return get(/databases/$(db)/documents/coupons/$(n().classId)).data; }
+      function couponed() { return n().off == 0 &amp;&amp; plan().ws == 1 &amp;&amp; n().coupon == deal().code &amp;&amp; n().fee == n().base - deal().off
+        &amp;&amp; !exists(/databases/$(db)/documents/coupons/$(n().classId)/claims/$(request.auth.uid))
+        &amp;&amp; getAfter(/databases/$(db)/documents/coupons/$(n().classId)/claims/$(request.auth.uid)).data.booking == id; }
       allow read: if owner() || mine();
       allow create: if owner() || (signedIn()
-        &amp;&amp; n().keys().hasOnly(['uid','classId','classTitle','when','plan','planLabel','series','ws','sessions','fee','base','off','refby','credit','name','phone','code','status','ref','at','week'])
+        &amp;&amp; n().keys().hasOnly(['uid','classId','classTitle','when','plan','planLabel','series','ws','sessions','fee','base','off','refby','credit','name','phone','code','status','ref','at','week','coupon'])
         &amp;&amp; text(n().get('week', ''), 60) &amp;&amp; (k().get('series', '') != 'regulars' || k().get('start', '') == '' || request.time.toMillis() &lt; starts(k()) - 21600000)
         &amp;&amp; n().uid == request.auth.uid &amp;&amp; n().status == 'pending' &amp;&amp; n().ref == ''
         &amp;&amp; text(n().name, 80) &amp;&amp; text(n().phone, 20) &amp;&amp; text(n().code, 12) &amp;&amp; n().at is number
@@ -140,7 +171,7 @@ service cloud.firestore {
         &amp;&amp; n().series == k().get('packFor', '')
         &amp;&amp; n().base == plan().fee &amp;&amp; n().off is int &amp;&amp; n().off >= 0
         &amp;&amp; (n().off == 0 || (plan().ws == 1 &amp;&amp; n().off &lt;= me().get('off', 0)))
-        &amp;&amp; n().fee == int((n().base * (100 - n().off) + 50) / 100) &amp;&amp; text(n().refby, 12)
+        &amp;&amp; ('coupon' in n() ? couponed() : n().fee == int((n().base * (100 - n().off) + 50) / 100)) &amp;&amp; text(n().refby, 12)
         &amp;&amp; request.time.toMillis() >= opens() - me().get('early', 0) * 3600000
         &amp;&amp; (k().get('only', '') != 'ambassador' || me().get('club', false) == true)
         &amp;&amp; n().ws == plan().ws &amp;&amp; n().sessions == plan().sessions &amp;&amp; n().planLabel == plan().label
@@ -171,12 +202,12 @@ service cloud.firestore {
       allow write: if owner();
       allow create, update: if signedIn() &amp;&amp; request.auth.uid == uid &amp;&amp; part().hasOnly(['name','pic','hide','at']) &amp;&amp; text(n().get('name', ''), 20)
         &amp;&amp; text(n().get('pic', ''), 60000) &amp;&amp; (n().get('pic', '') == '' || n().pic[0:23] == 'data:image/jpeg;base64,') &amp;&amp; n().get('hide', false) is bool;
-      allow create, update: if team() &amp;&amp; part().hasOnly(['name','n','mo','at']) &amp;&amp; text(n().get('name', ''), 20) &amp;&amp; n().n is int &amp;&amp; n().n >= 0;
+      allow create, update: if (team() || mentor()) &amp;&amp; part().hasOnly(['name','n','mo','at']) &amp;&amp; text(n().get('name', ''), 20) &amp;&amp; n().n is int &amp;&amp; n().n >= 0;
       allow delete: if signedIn() &amp;&amp; request.auth.uid == uid;
     }
     // After each session: did you come, and what did you take home.
     match /takes/{id} {
-      allow read: if owner() || team() || resource == null || mine();
+      allow read: if owner() || team() || mentor() || resource == null || mine();
       allow delete: if owner() || mine();
       allow create, update: if signedIn() &amp;&amp; n().uid == request.auth.uid &amp;&amp; (resource == null || mine()) &amp;&amp; id == n().uid + '_' + n().date + '_' + n().cid
         &amp;&amp; n().keys().hasOnly(['uid','name','cid','title','date','came','t','at']) &amp;&amp; n().date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}') &amp;&amp; n().came is bool &amp;&amp; n().at is number
