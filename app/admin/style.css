@@ -510,8 +510,7 @@ body[data-page=watch] #view{background:#faf3ec}
 .cs-r>img,.cs-r>.cs-x{flex:none;width:64px;height:80px;border-radius:10px;object-fit:cover;background:var(--w);display:grid;place-items:center}
 .cs-r>div{flex:1;min-width:0}.cs-r input{width:100%;margin-bottom:6px}.cs-f{display:block;font-size:13px;color:var(--soft)}.cs-r p{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 0}
 
-.seatpick{display:block;margin:14px 0;font-weight:600}.seatpick select{display:block;width:100%;margin-top:6px}
-.paysteps{margin:8px 0 14px;padding-left:20px;box-sizing:border-box;width:100%;max-width:100%;min-width:0}.paysteps li{display:list-item;margin:4px 0;white-space:normal}
+.seatpick{margin:16px 0;width:100%;min-width:0}.seatpick p{margin:0 0 8px;font-weight:600}.seatpick .seatnow{float:right}.seatpick input[type=range]{display:block;width:100%;margin:0;padding:0;border:0;background:none;accent-color:#e0241b;height:32px}.seatnums{display:flex;justify-content:space-between}.seatnums button{flex:1;min-width:0;padding:6px 0;border:0;background:none;color:inherit;font:inherit;font-size:14px;opacity:.55;cursor:pointer}.seatnums button.on{opacity:1;font-weight:800;text-decoration:underline}
 .codeline{margin:14px 0;font-size:13px}.codeline summary{cursor:pointer;text-decoration:underline;opacity:.75}.codeline form{display:flex;gap:8px;margin-top:8px}.codeline input{flex:1;min-width:0}
 .seatno{margin:18px 0 4px;font-weight:700}
 /* coming up, one slide at a time */
