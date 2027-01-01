@@ -26,6 +26,9 @@ service cloud.firestore {
     // A person the founder's account has given the golden tick: reads who is coming, and checks entry at the door.
     function founder() { return signedIn() &amp;&amp; me().get('role', '') == 'founder'; }
 
+    // Ambassadors are students themselves, so they never open the profile of somebody under 18 (counted by birth year).
+    function grown(uid) { return get(/databases/$(db)/documents/profiles/$(uid)).data.get('dob', '') == '' || int(get(/databases/$(db)/documents/profiles/$(uid)).data.dob.split('-')[0]) &lt;= request.time.year() - 19; }
+
     // When a workshop begins. Without an exact time it is 8 PM in India.
     function starts(k) { return k.get('startAt', null) != null ? k.startAt : timestamp.date(int(k.start.split('-')[0]), int(k.start.split('-')[1]), int(k.start.split('-')[2])).toMillis() + 52200000; }
 
@@ -130,9 +133,10 @@ service cloud.firestore {
         allow create, update: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid &amp;&amp; n().keys().hasOnly(['b']) &amp;&amp; holds(n().b, uid));
       }
       match /in/{uid} {
-        allow read: if owner() || registered();
+        allow read: if owner() || founder() || team() || mentor() || amb() || registered();
         allow delete: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid);
-        allow create, update: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid &amp;&amp; n().keys().hasOnly(['name']) &amp;&amp; text(n().name, 60) &amp;&amp; registered());
+        allow create, update: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid &amp;&amp; n().keys().hasOnly(['name', 'pic'])
+          &amp;&amp; text(n().get('pic', ''), 60000) &amp;&amp; (n().get('pic', '') == '' || n().pic[0:23] == 'data:image/jpeg;base64,') &amp;&amp; text(n().name, 60) &amp;&amp; registered());
       }
     }
     match /coupons/{cid} {
@@ -325,7 +329,7 @@ service cloud.firestore {
 
     match /profiles/{uid} {
       allow read: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid);
-      allow get: if founder();
+      allow get: if founder() || team() || mentor() || (amb() &amp;&amp; grown(uid));
       allow delete: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid);
       allow create, update: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid
         &amp;&amp; n().keys().size() &lt; 40 &amp;&amp; n().get('links', []).size() &lt;= 40);
@@ -337,7 +341,8 @@ service cloud.firestore {
       allow delete: if signedIn() &amp;&amp; request.auth.uid == uid &amp;&amp; !exists(/databases/$(db)/documents/profiles/$(uid));
     }
     match /photos/{id} {
-      allow read, delete: if owner() || mine();
+      allow read: if owner() || mine() || founder() || team() || mentor() || (amb() &amp;&amp; grown(resource.data.uid));
+      allow delete: if owner() || mine();
       allow create, update: if owner() || (signedIn() &amp;&amp; n().uid == request.auth.uid
         &amp;&amp; n().keys().hasOnly(['uid','slot','data'])
         &amp;&amp; n().slot in ['head','full','neutral','left','right','mid','char','smile','tql','tqr','stage1','stage2','x1','x2','x3','x4','x5','x6','x7','x8','x9','x10','x11','x12']
