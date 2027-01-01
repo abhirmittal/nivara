@@ -23,6 +23,9 @@ service cloud.firestore {
     // Mentors and experts, approved by the founder: they check entry at the door and read the room. Never money or phone numbers.
     function mentor() { return signedIn() &amp;&amp; request.auth.token.firebase.sign_in_provider == 'google.com' &amp;&amp; me().get('role', '') == 'mentor'; }
 
+    // A person the founder's account has given the golden tick: reads who is coming, and checks entry at the door.
+    function founder() { return signedIn() &amp;&amp; me().get('role', '') == 'founder'; }
+
     // When a workshop begins. Without an exact time it is 8 PM in India.
     function starts(k) { return k.get('startAt', null) != null ? k.startAt : timestamp.date(int(k.start.split('-')[0]), int(k.start.split('-')[1]), int(k.start.split('-')[2])).toMillis() + 52200000; }
 
@@ -139,10 +142,10 @@ service cloud.firestore {
     }
     // Attendance only: no money, phone numbers or photos, so the team can use it safely.
     match /register/{id} {
-      allow read: if owner() || team() || amb() || mentor() || mine();
+      allow read: if owner() || founder() || team() || amb() || mentor() || mine();
       allow create, delete: if owner();
       allow update: if owner()
-        || ((team() || amb() || mentor()) &amp;&amp; resource.data.status == 'confirmed' &amp;&amp; changed().hasOnly(['att','by']) &amp;&amp; n().by == request.auth.uid)
+        || ((founder() || team() || amb() || mentor()) &amp;&amp; resource.data.status == 'confirmed' &amp;&amp; changed().hasOnly(['att','by']) &amp;&amp; n().by == request.auth.uid)
         || (mine() &amp;&amp; resource.data.status == 'confirmed' &amp;&amp; n().status == 'moved' &amp;&amp; changed().hasOnly(['status']))
         // A member registers a pack for one workshop, or takes it back, until six hours before it starts.
         || (mine() &amp;&amp; resource.data.status == 'confirmed' &amp;&amp; resource.data.series == 'regulars' &amp;&amp; changed().hasOnly(['reg','rk']) &amp;&amp; n().rk is string
@@ -161,7 +164,7 @@ service cloud.firestore {
       function couponed() { return n().off == 0 &amp;&amp; plan().ws == 1 &amp;&amp; n().coupon == deal().code &amp;&amp; n().fee == n().base - deal().off
         &amp;&amp; !exists(/databases/$(db)/documents/coupons/$(n().classId)/claims/$(request.auth.uid))
         &amp;&amp; getAfter(/databases/$(db)/documents/coupons/$(n().classId)/claims/$(request.auth.uid)).data.booking == id; }
-      allow read: if owner() || mine();
+      allow read: if owner() || founder() || mine();
       allow create: if owner() || (signedIn()
         &amp;&amp; n().keys().hasOnly(['uid','classId','classTitle','when','plan','planLabel','series','ws','sessions','fee','base','off','refby','credit','name','phone','code','status','ref','at','week','coupon'])
         &amp;&amp; text(n().get('week', ''), 60) &amp;&amp; (k().get('series', '') != 'regulars' || k().get('start', '') == '' || request.time.toMillis() &lt; starts(k()) - 21600000)
@@ -207,7 +210,7 @@ service cloud.firestore {
     }
     // After each session: did you come, and what did you take home.
     match /takes/{id} {
-      allow read: if owner() || team() || mentor() || resource == null || mine();
+      allow read: if owner() || founder() || team() || mentor() || resource == null || mine();
       allow delete: if owner() || mine();
       allow create, update: if signedIn() &amp;&amp; n().uid == request.auth.uid &amp;&amp; (resource == null || mine()) &amp;&amp; id == n().uid + '_' + n().date + '_' + n().cid
         &amp;&amp; n().keys().hasOnly(['uid','name','cid','title','date','came','t','at']) &amp;&amp; n().date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}') &amp;&amp; n().came is bool &amp;&amp; n().at is number
@@ -303,7 +306,8 @@ service cloud.firestore {
     }
 
     match /profiles/{uid} {
-      allow read, delete: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid);
+      allow read: if owner() || founder() || (signedIn() &amp;&amp; request.auth.uid == uid);
+      allow delete: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid);
       allow create, update: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid
         &amp;&amp; n().keys().size() &lt; 40 &amp;&amp; n().get('links', []).size() &lt;= 40);
     }
