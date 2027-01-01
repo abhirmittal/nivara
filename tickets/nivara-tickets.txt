@@ -1,0 +1,127 @@
+// Nivara ticket sync. Lives in the hello.nivara@gmail.com Google account (script.google.com).
+// Every 10 minutes it reads booking emails from Hi Surat, District and AllEvents, adds the buyers to the
+// Nivara app (name, phone, seats), and emails each buyer their entry QR.
+var PROJECT='nivara-app-bdda3',API_KEY='AIzaSyAa8YeIAZiIhpZakDL5YqCYrPaPJHenB0o',OWNER='hello.nivara@gmail.com',SITE='https://nivara.art/';
+var SINCE='2026/12/28',SEND_EMAIL=true;
+var SOURCES={
+ hisurat:{q:'from:no-reply@hisurat.com subject:"New Booking"',from:'no-reply@hisurat.com',label:'Hi Surat ticket'},
+ district:{q:'from:noreply@district.in subject:"new purchase"',from:'noreply@district.in',label:'District ticket'},
+ allevents:{q:'from:notifications@allevents.in {subject:"Payment received" subject:"registration"}',from:'notifications@allevents.in',label:'AllEvents ticket'}};
+
+// ---------- the three buttons you may run ----------
+// 1. Run once. Shows the ID to paste into Firebase, and switches on the 10 minute timer.
+function setup(){
+ var p=JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(pad_(ScriptApp.getIdentityToken().split('.')[1]))).getDataAsString());
+ ScriptApp.getProjectTriggers().forEach(function(t){ScriptApp.deleteTrigger(t)});
+ ScriptApp.newTrigger('run').timeBased().everyMinutes(10).create();
+ Logger.log('PASTE THIS CLIENT ID INTO FIREBASE:\n'+p.aud);
+}
+// 2. Changes nothing. Lists what it found in your email.
+function preview(){var shows=shows_();each_(function(src,m){var b=parse(src,m.getSubject(),m.getBody());if(!b){Logger.log('Could not read: '+m.getSubject());return}var k=match_(b.event,shows);Logger.log([SOURCES[src].label,b.event,b.name,b.phone,b.seats+' seat(s)',k?'-> '+k.title:'(no upcoming show with this name)'].join(' | '))})}
+// 3. The real thing. The timer runs this.
+function run(){
+ var lock=LockService.getScriptLock();if(!lock.tryLock(5000))return;
+ try{
+  var done=PropertiesService.getScriptProperties(),shows=shows_(),token=null,touched={};
+  each_(function(src,m){
+   var key='m_'+m.getId();if(done.getProperty(key))return;
+   try{
+    var b=parse(src,m.getSubject(),m.getBody());if(!b){Logger.log('Could not read: '+m.getSubject());return}
+    var k=match_(b.event,shows);if(!k)return;
+    token=token||signIn_();
+    save_(token,src,b,k,b.ref||m.getId(),m.getDate().getTime());touched[k.id]=1;done.setProperty(key,'1');
+   }catch(e){Logger.log(src+' '+m.getId()+': '+e)}
+  });
+  for(var id in touched)count_(token,id);
+ }finally{lock.releaseLock()}
+}
+
+// ---------- reading the emails ----------
+function each_(fn){for(var src in SOURCES){var s=SOURCES[src];GmailApp.search(s.q+' after:'+SINCE,0,100).forEach(function(t){t.getMessages().forEach(function(m){if(m.getFrom().indexOf(s.from)>=0)fn(src,m)})})}}
+function lines_(html){
+ return String(html).replace(/<(style|script|head)[\s\S]*?<\/\1>/gi,' ').replace(/<!--[\s\S]*?-->/g,' ')
+  .replace(/<\/?(span|b|strong|i|em|u|a|font|sup)\b[^>]*>/gi,' ').replace(/<[^>]+>/g,'\n')
+  .replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"')
+  .replace(/&#x([0-9a-f]+);/gi,function(x,n){return String.fromCharCode(parseInt(n,16))}).replace(/&#(\d+);/g,function(x,n){return String.fromCharCode(+n)})
+  .split('\n').map(function(l){return l.replace(/\s+/g,' ').trim()}).filter(function(l){return l&&l!=='|'});
+}
+// The value written after a label, on the same line or the next one.
+function after_(L,label){var re=new RegExp('^'+label+'\\s*:?\\s*(.*)$','i');for(var i=0;i<L.length;i++){var m=L[i].match(re);if(m){if(m[1])return m[1].trim();if(L[i+1])return L[i+1]}}return''}
+function phone_(s){var d=String(s||'').replace(/\D/g,'').replace(/^0+/,'');if(d.length===10)d='91'+d;return d.length>=11&&d.length<=15?d:''}
+function mail_(s){var m=String(s||'').match(/[^\s@<>()|:]+@[^\s@<>()|]+\.[a-z]{2,}/i);return m?m[0]:''}
+function money_(s){var m=String(s||'').replace(/,/g,'').match(/\d+(\.\d+)?/);return m?Math.round(+m[0]):0}
+function parse(src,subject,html){
+ var L=lines_(html),all=L.join('\n'),b;
+ if(src==='hisurat'){
+  if(!/booking confirmed/i.test(after_(L,'Status')))return null;
+  b={event:after_(L,'Event Name'),name:after_(L,'Booked By'),email:mail_(after_(L,'User Email')),phone:phone_(after_(L,'User Phone')),seats:money_(after_(L,'Quantity')),total:money_(after_(L,'Total Amount')),ref:after_(L,'Booking ID')};
+ }else if(src==='district'){
+  var from=L.indexOf('Amount'),to=-1;for(var i=from+1;i<L.length;i++)if(/^TOTAL/i.test(L[i])){to=i;break}
+  var seats=0;if(from>=0&&to>from)L.slice(from+1,to).forEach(function(l){if(/^\d{1,2}$/.test(l))seats+=+l});
+  b={event:after_(L,'Event'),name:after_(L,'Name'),email:mail_(after_(L,'Email')),phone:phone_(after_(L,'Phone')),seats:seats,total:to>=0?money_(L.slice(to,to+2).join(' ').replace(/TOTAL|Rs\./gi,'')):0,ref:''};
+ }else{
+  var who=all.match(/Customer details\s*:?([\s\S]*?)(Ticket sales source|Paid|Order Details)/i);if(!who)return null;
+  var chunk=who[1],email=mail_(chunk),ph=(chunk.match(/\+?\d[\d\s-]{8,}\d/)||[''])[0];
+  var name=chunk.replace(email,'\n').replace(ph,'\n').split('\n').map(function(x){return x.trim()}).filter(String)[0]||'';
+  var ev=(String(subject).match(/(?:Payment received|registration[^:]*):\s*(.+)$/i)||[])[1]||(all.match(/for your event\s+(.+)/i)||[])[1]||'';
+  var qty=(all.match(/\bQty\s*:?\s*(\d+)/i)||[])[1];
+  var total=(all.match(/\bTotal\s*:\s*\n?\s*₹\s*([\d,.]+)/)||[])[1];
+  b={event:ev.trim(),name:name,email:email,phone:phone_(ph),seats:qty?+qty:(all.match(/Ticket\s*:/g)||[1]).length,total:money_(total),ref:(all.match(/Booking\s*#\s*(\w+)/i)||[])[1]||''};
+ }
+ if(!b.event||!(b.name||b.phone))return null;
+ if(!b.name||/^unknown user$/i.test(b.name))b.name='Guest';
+ b.seats=Math.max(1,Math.min(10,b.seats||1));
+ return b;
+}
+
+// ---------- matching the show ----------
+function norm_(s){return String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()}
+function match_(event,shows){var e=norm_(event),best=null;shows.forEach(function(k){var t=norm_(k.title);if(t&&(e===t||e.indexOf(t+' ')===0||t.indexOf(e+' ')===0)&&(!best||t.length>norm_(best.title).length))best=k});return best}
+
+// ---------- the Nivara database ----------
+var BASE='https://firestore.googleapis.com/v1/projects/'+PROJECT+'/databases/(default)/documents';
+function val_(v){if(v===null)return{nullValue:null};if(typeof v==='string')return{stringValue:v};if(typeof v==='boolean')return{booleanValue:v};if(typeof v==='number')return Number.isInteger(v)?{integerValue:String(v)}:{doubleValue:v};var f={};for(var k in v)f[k]=val_(v[k]);return{mapValue:{fields:f}}}
+function read_(v){if(!v)return null;if('stringValue'in v)return v.stringValue;if('integerValue'in v)return+v.integerValue;if('doubleValue'in v)return v.doubleValue;if('booleanValue'in v)return v.booleanValue;if(v.mapValue){var o={};for(var k in v.mapValue.fields)o[k]=read_(v.mapValue.fields[k]);return o}if(v.arrayValue)return(v.arrayValue.values||[]).map(read_);return null}
+function doc_(d){var o={id:d.name.split('/').pop()};for(var k in d.fields)o[k]=read_(d.fields[k]);return o}
+function call_(method,url,token,body){
+ var r=UrlFetchApp.fetch(url,{method:method,contentType:'application/json',muteHttpExceptions:true,headers:token?{Authorization:'Bearer '+token}:{},payload:body?JSON.stringify(body):undefined});
+ return{code:r.getResponseCode(),body:JSON.parse(r.getContentText()||'{}')};
+}
+function must_(r){if(r.code>=300)throw new Error(r.code+' '+JSON.stringify(r.body).slice(0,300));return r.body}
+function signIn_(){
+ var r=must_(call_('post','https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key='+API_KEY,null,{postBody:'id_token='+ScriptApp.getIdentityToken()+'&providerId=google.com',requestUri:'https://'+PROJECT+'.firebaseapp.com/__/auth/handler',returnSecureToken:true}));
+ if(r.email!==OWNER)throw new Error('Run this from '+OWNER);
+ return r.idToken;
+}
+function shows_(){
+ var today=Utilities.formatDate(new Date(),'Asia/Kolkata','yyyy-MM-dd');
+ return(must_(call_('get',BASE+'/classes?pageSize=200&key='+API_KEY)).documents||[]).map(doc_).filter(function(k){return(k.cat==='event'||k.alsoAt)&&!k.arch&&(!k.end||k.end>=today)});
+}
+function make_(token,coll,id,data){var r=call_('post',BASE+'/'+coll+'?documentId='+id,token,{fields:val_(data).mapValue.fields});if(r.code===409)return false;must_(r);return true}
+function set_(token,path,data){var q=Object.keys(data).map(function(f){return'updateMask.fieldPaths='+f}).join('&');must_(call_('patch',BASE+'/'+path+'?'+q,token,{fields:val_(data).mapValue.fields}))}
+function code_(text){var A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',h=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,text),c='';for(var i=0;i<5;i++)c+=A.charAt((h[i]&255)%A.length);return'NIV-'+c}
+function pad_(s){return s+'==='.slice((s.length+3)%4)}
+function save_(token,src,b,k,ref,at){
+ var safe=String(ref).replace(/[^\w-]/g,'').slice(-40),code=code_(src+ref),uid='ext-'+src+'-'+code.slice(4),plan=Object.keys(k.plans||{})[0]||'p1',ids=[],first=null;
+ for(var i=0;i<b.seats;i++){
+  var id='x-'+src+'-'+safe+'-'+i,fee=Math.round((b.total||0)/b.seats);
+  var row={uid:uid,classId:k.id,classTitle:k.title,when:k.when||'',plan:plan,planLabel:SOURCES[src].label,series:'',ws:1,sessions:1,fee:fee,base:fee,off:0,credit:0,code:code,name:b.name,phone:b.phone,email:b.email,status:'confirmed',ref:String(ref),at:at,src:src,quiet:true};
+  var have=row;if(!make_(token,'bookings',id,row))have=doc_(must_(call_('get',BASE+'/bookings/'+id,token)));
+  if(have.status!=='confirmed')continue;
+  make_(token,'register',id,{uid:uid,name:row.name,classId:k.id,classTitle:k.title,series:'',planLabel:row.planLabel,ws:1,sessions:1,code:code,status:'confirmed',att:{}});
+  ids.push(id);first=first||{id:id,mailedAt:have.mailedAt};
+ }
+ if(SEND_EMAIL&&first&&!first.mailedAt&&b.email&&MailApp.getRemainingDailyQuota()>0){
+  send_(b,k,ids,code);ids.forEach(function(id){set_(token,'bookings/'+id,{mailedAt:Date.now()})});
+ }
+}
+function send_(b,k,ids,code){
+ var link=SITE+'my/#/ticket/'+ids.join('~')+'/'+code+'/'+k.id,n=ids.length,when=[k.when,k.time].filter(Boolean).join(', ');
+ var text='Hi '+b.name.split(' ')[0]+',\n\nThank you for booking '+k.title+'.\n\n'+when+'\n'+(k.venue||'')+'\n\nYour entry '+(n>1?'QR codes ('+n+' seats)':'QR')+':\n'+link+'\n\nBooking code: '+code+'\nPlease show it at the door.\n\nThis is an automated message from Nivara. Reply to this email if you need help.';
+ GmailApp.sendEmail(b.email,'Your entry QR for '+k.title,text,{name:'Nivara'});
+}
+function count_(token,cid){
+ var r=must_(call_('post',BASE+':runQuery',token,{structuredQuery:{from:[{collectionId:'bookings'}],where:{fieldFilter:{field:{fieldPath:'classId'},op:'EQUAL',value:{stringValue:cid}}}}}));
+ var n=r.filter(function(x){return x.document&&doc_(x.document).status==='confirmed'}).length;
+ set_(token,'classes/'+cid,{seatsTaken:n});
+}
