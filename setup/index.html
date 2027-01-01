@@ -118,6 +118,23 @@ service cloud.firestore {
         &amp;&amp; (resource == null || resource.data.status != 'requested');
     }
     // Coupons anyone can see. Only Nivara makes them. A person can take one place of each, and never more places than there are.
+    // People registered for the same workshop see each other's name, and nothing more. Each login proves its own
+    // confirmed registration in "proof", which only that person and the admin can read.
+    match /mates/{cid} {
+      function holds(b, uid) { return b is string &amp;&amp; b.matches('[A-Za-z0-9_-]+') &amp;&amp; get(/databases/$(db)/documents/register/$(b)).data.uid == uid
+        &amp;&amp; get(/databases/$(db)/documents/register/$(b)).data.status == 'confirmed'
+        &amp;&amp; (get(/databases/$(db)/documents/register/$(b)).data.classId == cid || cid in get(/databases/$(db)/documents/register/$(b)).data.get('reg', {})); }
+      function registered() { return signedIn() &amp;&amp; holds(get(/databases/$(db)/documents/mates/$(cid)/proof/$(request.auth.uid)).data.b, request.auth.uid); }
+      match /proof/{uid} {
+        allow read, delete: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid);
+        allow create, update: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid &amp;&amp; n().keys().hasOnly(['b']) &amp;&amp; holds(n().b, uid));
+      }
+      match /in/{uid} {
+        allow read: if owner() || registered();
+        allow delete: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid);
+        allow create, update: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid &amp;&amp; n().keys().hasOnly(['name']) &amp;&amp; text(n().name, 60) &amp;&amp; registered());
+      }
+    }
     match /coupons/{cid} {
       allow read: if true;
       allow write: if owner();
