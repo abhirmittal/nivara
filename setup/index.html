@@ -213,6 +213,8 @@ service cloud.firestore {
           &amp;&amp; n().checks is map &amp;&amp; n().paidAt is number)
         || (resource.data.status in ['pending','claimed'] &amp;&amp; n().status == 'cancelled'
           &amp;&amp; changed().hasOnly(['status']))
+        // Part of it from the Vault: the member says how much, never more than is owed. The rest is paid by UPI.
+        || (resource.data.status == 'pending' &amp;&amp; changed().hasOnly(['vamt']) &amp;&amp; n().vamt is int &amp;&amp; n().vamt >= 0 &amp;&amp; n().vamt &lt;= resource.data.fee - resource.data.credit)
         // Pay from the Nivara Vault: the member only raises the flag; Nivara checks the Vault and confirms.
         || (resource.data.status in ['pending','claimed'] &amp;&amp; n().status == 'claimed'
           &amp;&amp; changed().hasOnly(['status','vault']) &amp;&amp; n().vault == true)
