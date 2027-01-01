@@ -12,16 +12,16 @@ service cloud.firestore {
     function owner() { return signedIn() &amp;&amp; request.auth.token.email == 'hello.nivara@gmail.com' &amp;&amp; request.auth.token.email_verified == true; }
     function hasRole() { return signedIn() &amp;&amp; exists(/databases/$(db)/documents/roles/$(request.auth.uid)); }
     function me() { return hasRole() ? get(/databases/$(db)/documents/roles/$(request.auth.uid)).data : {}; }
-    // Team members must be approved by the founder and signed in with Google.
-    function team() { return signedIn() &amp;&amp; request.auth.token.firebase.sign_in_provider == 'google.com' &amp;&amp; me().get('role', '') == 'team'; }
-    function amb() { return signedIn() &amp;&amp; request.auth.token.firebase.sign_in_provider == 'google.com' &amp;&amp; me().get('role', '') == 'ambassador'; }
+    // Team members must be approved by the founder. The tick belongs to the account, however it signs in.
+    function team() { return signedIn() &amp;&amp; me().get('role', '') == 'team'; }
+    function amb() { return signedIn() &amp;&amp; me().get('role', '') == 'ambassador'; }
     function mine() { return signedIn() &amp;&amp; resource.data.uid == request.auth.uid; }
     function text(v, max) { return v is string &amp;&amp; v.size() &lt;= max; }
     function n() { return request.resource.data; }
     function changed() { return n().diff(resource.data).affectedKeys(); }
 
     // Mentors and experts, approved by the founder: they check entry at the door and read the room. Never money or phone numbers.
-    function mentor() { return signedIn() &amp;&amp; request.auth.token.firebase.sign_in_provider == 'google.com' &amp;&amp; me().get('role', '') == 'mentor'; }
+    function mentor() { return signedIn() &amp;&amp; me().get('role', '') == 'mentor'; }
 
     // A person the founder's account has given the golden tick: reads who is coming, and checks entry at the door.
     function founder() { return signedIn() &amp;&amp; me().get('role', '') == 'founder'; }
@@ -32,12 +32,19 @@ service cloud.firestore {
     // When a workshop begins. Without an exact time it is 8 PM in India.
     function starts(k) { return k.get('startAt', null) != null ? k.startAt : timestamp.date(int(k.start.split('-')[0]), int(k.start.split('-')[1]), int(k.start.split('-')[2])).toMillis() + 52200000; }
 
+    function seat(cid, b) { return pass(b).uid == request.auth.uid &amp;&amp; pass(b).status == 'confirmed'
+      &amp;&amp; ((!(cid in pass(b).get('reg', {})) &amp;&amp; cid in getAfter(/databases/$(db)/documents/register/$(b)).data.reg &amp;&amp; n().seatsTaken == resource.data.get('seatsTaken', 0) + 1)
+        || (cid in pass(b).get('reg', {}) &amp;&amp; !(cid in getAfter(/databases/$(db)/documents/register/$(b)).data.reg) &amp;&amp; n().seatsTaken == resource.data.get('seatsTaken', 0) - 1)); }
+    function pass(b) { return get(/databases/$(db)/documents/register/$(b)).data; }
+
     // Public content: anyone reads, only Nivara writes.
     match /{col}/{id} {
       allow read: if col in ['settings','classes','episodes','casting','library','alerts','people','voices'];
       allow write: if col in ['settings','classes','episodes','casting','library','alerts','people','voices'] &amp;&amp; owner();
       // Team: list classes and events, and tell students. Never prices on a live listing, seats, or where money goes.
       allow create: if team() &amp;&amp; ((col == 'classes' &amp;&amp; n().get('payLink', '') == '' &amp;&amp; n().get('alsoAt', '') == '' &amp;&amp; n().seatsTaken == 0) || col == 'alerts');
+      // A member registering a pack for a workshop, or taking it back, moves its seat count by one in the same save.
+      allow update: if col == 'classes' &amp;&amp; signedIn() &amp;&amp; changed().hasOnly(['seatsTaken']) &amp;&amp; seat(id, getAfter(/databases/$(db)/documents/mates/$(id)/seat/$(request.auth.uid)).data.b);
       allow update: if team() &amp;&amp; col == 'classes' &amp;&amp; !changed().hasAny(['plans','payLink','alsoAt','seatsTaken','packFor']);
     }
 
@@ -132,6 +139,9 @@ service cloud.firestore {
         allow read, delete: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid);
         allow create, update: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid &amp;&amp; n().keys().hasOnly(['b']) &amp;&amp; holds(n().b, uid));
       }
+      match /seat/{uid} {
+        allow write: if signedIn() &amp;&amp; request.auth.uid == uid &amp;&amp; n().keys().hasOnly(['b']) &amp;&amp; n().b is string &amp;&amp; n().b.matches('[A-Za-z0-9_-]+');
+      }
       match /in/{uid} {
         allow read: if owner() || founder() || team() || mentor() || amb() || registered();
         allow delete: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid);
@@ -172,6 +182,7 @@ service cloud.firestore {
         || (mine() &amp;&amp; resource.data.status == 'confirmed' &amp;&amp; resource.data.series == 'regulars' &amp;&amp; changed().hasOnly(['reg','rk']) &amp;&amp; n().rk is string
           &amp;&amp; n().reg.diff(resource.data.get('reg', {})).affectedKeys() == [n().rk].toSet() &amp;&amp; n().reg.size() &lt;= resource.data.ws
           &amp;&amp; week(n().rk).get('series', '') == 'regulars' &amp;&amp; request.time.toMillis() &lt; starts(week(n().rk)) - 21600000
+          &amp;&amp; (!(n().rk in n().reg) || week(n().rk).get('seats', null) == null || week(n().rk).get('seatsTaken', 0) &lt; week(n().rk).seats)
           &amp;&amp; (!(n().rk in n().reg) || (n().reg[n().rk].keys().hasOnly(['at']) &amp;&amp; n().reg[n().rk].at is number)));
       function week(id) { return get(/databases/$(db)/documents/classes/$(id)).data; }
     }
