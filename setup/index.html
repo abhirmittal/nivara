@@ -164,7 +164,8 @@ service cloud.firestore {
       function couponed() { return n().off == 0 &amp;&amp; plan().ws == 1 &amp;&amp; n().coupon == deal().code &amp;&amp; n().fee == n().base - deal().off
         &amp;&amp; !exists(/databases/$(db)/documents/coupons/$(n().classId)/claims/$(request.auth.uid))
         &amp;&amp; getAfter(/databases/$(db)/documents/coupons/$(n().classId)/claims/$(request.auth.uid)).data.booking == id; }
-      allow read: if owner() || founder() || mine();
+      allow read: if owner() || mine();
+      allow get: if founder();
       allow create: if owner() || (signedIn()
         &amp;&amp; n().keys().hasOnly(['uid','classId','classTitle','when','plan','planLabel','series','ws','sessions','fee','base','off','refby','credit','name','phone','code','status','ref','at','week','coupon'])
         &amp;&amp; text(n().get('week', ''), 60) &amp;&amp; (k().get('series', '') != 'regulars' || k().get('start', '') == '' || request.time.toMillis() &lt; starts(k()) - 21600000)
@@ -306,7 +307,8 @@ service cloud.firestore {
     }
 
     match /profiles/{uid} {
-      allow read: if owner() || founder() || (signedIn() &amp;&amp; request.auth.uid == uid);
+      allow read: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid);
+      allow get: if founder();
       allow delete: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid);
       allow create, update: if owner() || (signedIn() &amp;&amp; request.auth.uid == uid
         &amp;&amp; n().keys().size() &lt; 40 &amp;&amp; n().get('links', []).size() &lt;= 40);
