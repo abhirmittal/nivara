@@ -114,12 +114,7 @@ html:not([data-theme=dark]) .tr .ctb{right:0;height:clamp(340px,31vw,440px);-web
 .upd{flex-wrap:nowrap;right:6px;bottom:0}.upd button{width:18px;height:20px}
 .mq .ups:not(.one),.ups:not(.one){--uh:clamp(176px,22dvh,200px)}
 .up0 .ut b{font-size:20px!important;line-height:1.12!important}
-
-/* 2:1 banners */
-.ups.wd{height:auto;display:grid}.ups.wd .up0{position:relative;inset:auto;width:100%;box-sizing:border-box;grid-area:1/1;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;align-content:start}.ups.wd:not(.one) .up0{bottom:auto;padding-bottom:22px}
-.ups.wd .up0 .ui{aspect-ratio:2/1;clip-path:none;width:100%}.ups.wd{flex:none}.ups.wd .up0 .ut{padding:8px 16px 6px}
-.cu .ups.wd{height:auto}.cu .ups.wd .up0{grid-template-columns:minmax(0,1fr);padding-bottom:40px}.cu .ups.wd .up0 .ui{clip-path:none}.cu .ups.wd .up0 .ut{padding:14px var(--g) 0}
-@media(min-width:801px){.cu .ups.wd .up0{grid-template-columns:62% minmax(0,1fr);grid-template-rows:auto;align-content:center;padding-bottom:0}.cu .ups.wd .up0 .ut{padding:12px var(--g) 22px 24px;justify-content:center}}
+@media(min-width:801px){.cu .ups:not(.one){--uh:clamp(220px,26vw,340px)}.cu .ups .up0{grid-template-columns:52% minmax(0,1fr)}.cu .ups .up0 .ut b{-webkit-line-clamp:3;padding-bottom:3px}}
 /* who are we: Nivara ID cards on a strap */
 @font-face{font-family:Archivo;font-display:swap;src:url(../app/archivo.woff2)}
 .cw{--e:16px;margin:0 calc(var(--e)*-1);overflow:clip}.cwt{position:relative;display:grid;grid-template-columns:repeat(var(--tn),1fr);margin:0 var(--e) 12px;background:var(--w);isolation:isolate}.cwt::before{content:"";position:absolute;z-index:-1;top:0;bottom:0;width:calc(100%/var(--tn) + 14px);left:calc(var(--on)*(100%/var(--tn)) - var(--on)*14px/(var(--tn) - 1));background:#a81423;clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%);transition:left .42s cubic-bezier(.5,0,.1,1)}.cwt button{min-height:54px;border:0;background:none;color:var(--ink);font:400 clamp(14px,3.900vw,19px)/1.05 "Rozha One",Georgia,serif;cursor:pointer;padding:4px;transition:color .3s}.cwt [aria-selected=true]{color:#fff}
